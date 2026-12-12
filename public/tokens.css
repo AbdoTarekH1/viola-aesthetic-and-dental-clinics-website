@@ -1,0 +1,109 @@
+/* Tokens for the Shade Wall build. Values sampled from the clinic's own logo,
+ * never from memory; the build stamp lives on line 1 of styles.css.
+ * Faces are self-hosted from public/assets/fonts so the demo works offline. */
+@import url("./assets/fonts/fonts.css");
+
+:root {
+  /* -- scale ------------------------------------------------------------ */
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px;
+  --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+
+  --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.1875rem;
+  --text-xl: 1.4375rem; --text-2xl: 1.75rem; --text-3xl: 2.25rem;
+  --text-display-s: clamp(2.25rem, 4vw + 0.5rem, 3.5rem);
+  --text-display: clamp(2.75rem, 5.2vw + 0.75rem, 5.25rem);
+  --text-section: clamp(1.875rem, 2.4vw + 1rem, 3.125rem);
+  --text-title: clamp(1.1875rem, 0.5vw + 0.9rem, 1.5rem);
+  --text-lead: clamp(1.0625rem, 0.3vw + 0.95rem, 1.25rem);
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
+
+  /* -- colour (sampled from the clinic's own logo, not memory) ---------- */
+  --color-paper: oklch(96.3% 0.01 72.7);
+  --color-paper-2: oklch(98.6% 0.006 84.6);
+  --color-paper-3: oklch(92% 0.021 74.7);
+
+  --color-ink: oklch(21.1% 0.027 308.7);
+  --color-ink-2: oklch(33% 0.029 308);
+  --color-muted: oklch(46% 0.024 308);
+
+  --color-rule: oklch(86% 0.016 75);
+  --color-rule-soft: oklch(90.5% 0.014 76);
+
+  --color-accent: oklch(48.4% 0.152 295);
+  --color-accent-deep: oklch(38.3% 0.129 295.8);
+  --color-accent-press: oklch(32.1% 0.11 296.7);
+  --color-on-accent: oklch(98.6% 0.006 84.6);
+  --color-accent-wash: oklch(93% 0.026 296);
+  --color-focus: oklch(48.4% 0.152 295);
+  --color-accent-ink: oklch(98.6% 0.006 84.6);
+  --color-on-accent-soft: oklch(92% 0.014 84.6);
+
+  --color-brass: oklch(65.8% 0.082 73.7);
+  --color-brass-deep: oklch(54.9% 0.074 71.8);
+
+  /* -- VITA classical shades, representative swatches ------------------- */
+  --shade-a1: oklch(88.5% 0.034 78);
+  --shade-a2: oklch(85.6% 0.052 78);
+  --shade-a3: oklch(82.4% 0.066 79);
+  --shade-a35: oklch(79.6% 0.072 80);
+  --shade-a4: oklch(75.8% 0.082 79);
+  --shade-b1: oklch(88.2% 0.046 85);
+  --shade-b2: oklch(84.6% 0.064 84);
+  --shade-b3: oklch(81% 0.074 83);
+  --shade-b4: oklch(77% 0.084 82);
+  --shade-c1: oklch(87% 0.02 88);
+  --shade-c2: oklch(83.4% 0.026 88);
+  --shade-c3: oklch(79.4% 0.032 87);
+  --shade-c4: oklch(75.2% 0.034 86);
+  --shade-d2: oklch(85.4% 0.03 80);
+  --shade-d3: oklch(81.4% 0.036 80);
+  --shade-d4: oklch(77.4% 0.04 79);
+
+  /* -- type ------------------------------------------------------------- */
+  --font-display: "Bodoni Moda", "Amiri", ui-serif, Georgia, serif;
+  --font-body: "Rubik", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-outlier: var(--font-body);
+  --font-arabic: "Amiri", serif;
+
+  --tracking-display: -0.015em;
+  --tracking-label: 0.01em;
+
+  /* -- form ------------------------------------------------------------- */
+  --radius-card: 3px;
+  --radius-pill: 999px;
+  --rule-hair: 1px;
+  --shadow-card: 0 1px 0 var(--color-rule-soft);
+  --shadow-lift: 0 18px 40px -28px oklch(21.1% 0.027 308.7 / 0.35);
+
+  /* -- layout ----------------------------------------------------------- */
+  --container: 1320px;
+  --gutter: 56px;
+  --gap-columns: 32px;
+  --section-gap-s: 104px;
+  --section-gap: 136px;
+  --section-gap-l: 168px;
+  --measure: 62ch;
+
+  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300;
+  --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+}
+
+/* Arabic pages read in Amiri for display and keep Rubik for interface text. */
+:root[lang="ar"] {
+  --font-display: "Amiri", "Bodoni Moda", ui-serif, Georgia, serif;
+  --tracking-display: 0;
+  --text-display: clamp(2.5rem, 4.4vw + 0.75rem, 4.75rem);
+}
+
+.rtl, :root[lang="ar"] body { line-height: 1.75; }
+
+@media (max-width: 60rem) {
+  :root { --gutter: 28px; --section-gap-s: 72px; --section-gap: 88px; --section-gap-l: 112px; }
+}
+@media (max-width: 40rem) {
+  :root { --gutter: 20px; --gap-columns: 16px; --section-gap-s: 56px; --section-gap: 72px; --section-gap-l: 88px; }
+}
