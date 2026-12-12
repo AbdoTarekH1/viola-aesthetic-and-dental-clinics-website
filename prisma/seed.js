@@ -4,6 +4,10 @@
  * Hours are the clinic's real stated hours: Saturday–Thursday 14:30–22:30, Friday closed.
  * Treatment durations are provisional planning values and should be replaced with the
  * clinic's own scheduling rules before the system is used with real patients.
+ *
+ * Dr. Lama, her service list, and the implants, skin tag removal and plasma services were
+ * added after the clinic's Google reviews named them. Her surname and exact scope are still
+ * unconfirmed, so treat them as demo data like the durations.
  */
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
@@ -30,7 +34,7 @@ const doctors = [
       'Treats the foundation first: gum health, then the smile built on it. Consults on periodontal treatment, whitening and veneer work.',
     bioAr:
       'يبدأ العلاج من الأساس: صحة اللثة أولاً، ثم الابتسامة المبنية عليها. استشارات في علاج اللثة والتبييض والفينير.',
-    services: ['check-up', 'scaling-polish', 'gum-treatment', 'whitening', 'bonding', 'hollywood-smile'],
+    services: ['check-up', 'scaling-polish', 'gum-treatment', 'whitening', 'bonding', 'hollywood-smile', 'implants'],
   },
   {
     slug: 'omar-galal',
@@ -43,6 +47,20 @@ const doctors = [
     bioEn: 'Works on the visible result: shade, shape and proportion, with the least invasive option that gets there.',
     bioAr: 'يركّز على النتيجة الظاهرة: اللون والشكل والتناسق، بأقل تدخل ممكن.',
     services: ['check-up', 'whitening', 'bonding', 'hollywood-smile', 'kids'],
+  },
+  {
+    slug: 'lama',
+    fullName: 'Dr. Lama',
+    email: 'lama@violaclinics.eg',
+    title: 'Dentist',
+    specialty: 'General Dentistry',
+    focusEn: 'Check-ups, cleaning, fillings, children',
+    focusAr: 'الفحص، التنظيف، الحشو، أسنان الأطفال',
+    bioEn:
+      'Takes the general dental appointments: examination and cleaning first, then the smallest intervention that solves the problem.',
+    bioAr:
+      'تتولى مواعيد الأسنان العامة: الفحص والتنظيف أولاً، ثم أقل تدخل ممكن يحل المشكلة.',
+    services: ['check-up', 'scaling-polish', 'whitening', 'bonding', 'kids'],
   },
   {
     slug: 'alaa-al-khawaga',
@@ -70,7 +88,16 @@ const doctors = [
       'Every aesthetic plan starts with an assessment: skin condition, history and what the treatment can realistically change.',
     bioAr:
       'كل خطة تجميلية تبدأ بتقييم: حالة البشرة والتاريخ الطبي وما يمكن أن يغيّره العلاج فعلياً.',
-    services: ['skin-assessment', 'skin-booster', 'botox', 'filler', 'collagen', 'body-contouring'],
+    services: [
+      'skin-assessment',
+      'skin-booster',
+      'botox',
+      'filler',
+      'collagen',
+      'body-contouring',
+      'skin-tag-removal',
+      'plasma',
+    ],
   },
   {
     slug: 'logyen-al-khawaga',
@@ -281,6 +308,36 @@ const services = [
     nameAr: 'إزالة الشعر بالليزر',
     descriptionEn: 'Settings by skin type and area, with a patch test before the first full session.',
     descriptionAr: 'إعدادات حسب نوع البشرة والمنطقة، مع اختبار على منطقة صغيرة قبل أول جلسة كاملة.',
+  },
+  {
+    slug: 'implants',
+    category: 'DENTAL',
+    durationMinutes: 90,
+    sortOrder: 20,
+    nameEn: 'Dental implants',
+    nameAr: 'زراعة الأسنان',
+    descriptionEn: 'Replaces a missing tooth: the bone and gum are assessed first, then the implant and the crown on it.',
+    descriptionAr: 'تعويض سن مفقود: يتم تقييم العظم واللثة أولاً، ثم الزرعة والتاج فوقها.',
+  },
+  {
+    slug: 'skin-tag-removal',
+    category: 'AESTHETICS',
+    durationMinutes: 30,
+    sortOrder: 21,
+    nameEn: 'Skin tag removal',
+    nameAr: 'إزالة الزوائد الجلدية',
+    descriptionEn: 'Removal of skin tags and small raised lesions, after the skin has been looked at.',
+    descriptionAr: 'إزالة الزوائد الجلدية والنتوءات الصغيرة بعد فحص البشرة.',
+  },
+  {
+    slug: 'plasma',
+    category: 'AESTHETICS',
+    durationMinutes: 45,
+    sortOrder: 22,
+    nameEn: 'Plasma',
+    nameAr: 'البلازما',
+    descriptionEn: 'Plasma sessions for skin quality. The protocol and the number of sessions are set in person.',
+    descriptionAr: 'جلسات بلازما لتحسين جودة البشرة. البروتوكول وعدد الجلسات يُحددان في العيادة.',
   },
 ];
 

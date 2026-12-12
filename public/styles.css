@@ -857,6 +857,7 @@
 .treatment p { font-size: var(--text-sm); color: var(--color-ink-2); max-inline-size: 46ch; }
 
 .roster { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-xl) var(--space-2xl); }
+.roster--four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
 .person { padding-block-start: var(--space-md); border-block-start: var(--rule-hair) solid var(--color-rule); }
 .person h3 { font-family: var(--font-display); font-size: var(--text-xl); font-weight: 400; }
@@ -927,6 +928,7 @@
   .footer__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-xl); }
   .shade-rail { grid-template-columns: repeat(8, minmax(0, 1fr)); }
   .index-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .roster--four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 46rem) {
@@ -945,6 +947,7 @@
   .treatment { grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); padding-block: var(--space-xl); }
   .treatment__ar { text-align: start; }
   .roster { grid-template-columns: minmax(0, 1fr); }
+  .roster--four { grid-template-columns: minmax(0, 1fr); }
   .footer__grid { grid-template-columns: minmax(0, 1fr); }
   .shade-rail { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .shade-chip { block-size: 44px; }

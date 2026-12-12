@@ -41,11 +41,17 @@ afterAll(async () => {
 });
 
 describe('catalog', () => {
-  it('returns the five doctors with their categories', async () => {
+  it('returns every doctor with their categories', async () => {
     const response = await request(app).get('/api/doctors').expect(200);
-    expect(response.body.count).toBe(5);
+    expect(response.body.count).toBe(6);
     const aesthetic = response.body.doctors.filter((doctor) => doctor.serviceCategories.includes('AESTHETICS'));
     expect(aesthetic.length).toBe(2);
+  });
+
+  it('keeps every treatment bookable by at least one doctor', async () => {
+    const response = await request(app).get('/api/services').expect(200);
+    const unbookable = response.body.services.filter((service) => service.doctorIds.length === 0);
+    expect(unbookable.map((service) => service.slug)).toEqual([]);
   });
 
   it('filters treatments by category', async () => {
