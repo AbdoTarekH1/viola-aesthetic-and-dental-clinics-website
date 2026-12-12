@@ -1,0 +1,22 @@
+node_modules/
+.env
+.env.local
+.vercel
+dist/
+portal/dist/
+public/app/
+*.log
+.DS_Store
+Thumbs.db
+coverage/
+test-artifacts/
+
+# Hallmark render output (50 screenshots per pass, regenerated on demand)
+public/.hallmark/
+public/ar/.hallmark/
+
+# Photo originals stay out of the repo; public/assets/img holds the exports.
+assets/source/
+
+# Assignment brief, kept local.
+*.docx
