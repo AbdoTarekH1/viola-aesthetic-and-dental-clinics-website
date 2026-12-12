@@ -1,0 +1,213 @@
+// Viola Clinics — data model
+// PostgreSQL (Supabase). Timestamps are stored in UTC; clinic-local maths lives in server/lib/time.js.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  PATIENT
+  DOCTOR
+  RECEPTION
+  ADMIN
+}
+
+enum ServiceCategory {
+  DENTAL
+  ORTHODONTICS
+  AESTHETICS
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum ReminderStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+model User {
+  id                String      @id @default(uuid()) @db.Uuid
+  email             String      @unique
+  passwordHash      String      @map("password_hash")
+  fullName          String      @map("full_name")
+  phone             String?
+  role              Role        @default(PATIENT)
+  sessionVersion    Int         @default(0) @map("session_version")
+  preferredLanguage String      @default("en") @map("preferred_language")
+  createdAt         DateTime    @default(now()) @map("created_at")
+  updatedAt         DateTime    @updatedAt @map("updated_at")
+
+  doctor           Doctor?
+  appointments     Appointment[]   @relation("PatientAppointments")
+  patientRecords   ClinicalRecord[] @relation("PatientRecords")
+  auditLogs        AuditLog[]
+
+  @@index([role])
+  @@map("users")
+}
+
+model Doctor {
+  id        String  @id @default(uuid()) @db.Uuid
+  userId    String  @unique @map("user_id") @db.Uuid
+  slug      String  @unique
+  title     String
+  specialty String
+  focusEn   String? @map("focus_en")
+  focusAr   String? @map("focus_ar")
+  bioEn     String? @map("bio_en")
+  bioAr     String? @map("bio_ar")
+  photo     String?
+  sortOrder Int     @default(0) @map("sort_order")
+  active    Boolean @default(true)
+
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  services     DoctorService[]
+  schedules    DoctorSchedule[]
+  appointments Appointment[]
+  records      ClinicalRecord[]
+
+  @@map("doctors")
+}
+
+model Service {
+  id              String          @id @default(uuid()) @db.Uuid
+  slug            String          @unique
+  nameEn          String          @map("name_en")
+  nameAr          String          @map("name_ar")
+  descriptionEn   String?         @map("description_en")
+  descriptionAr   String?         @map("description_ar")
+  category        ServiceCategory
+  durationMinutes Int             @map("duration_minutes")
+  active          Boolean         @default(true)
+  sortOrder       Int             @default(0) @map("sort_order")
+
+  doctors      DoctorService[]
+  appointments Appointment[]
+
+  @@index([category, active])
+  @@map("services")
+}
+
+model DoctorService {
+  doctorId  String @map("doctor_id") @db.Uuid
+  serviceId String @map("service_id") @db.Uuid
+
+  doctor  Doctor  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@id([doctorId, serviceId])
+  @@map("doctor_services")
+}
+
+/// Weekly recurring shift for a doctor, in clinic-local minutes from midnight.
+model DoctorSchedule {
+  id          String @id @default(uuid()) @db.Uuid
+  doctorId    String @map("doctor_id") @db.Uuid
+  weekday     Int
+  startMinute Int    @map("start_minute")
+  endMinute   Int    @map("end_minute")
+
+  doctor Doctor @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@unique([doctorId, weekday, startMinute])
+  @@map("doctor_schedules")
+}
+
+/// Opening hours of the clinic itself; availability is the intersection of these and a doctor's shift.
+model ClinicHours {
+  weekday     Int     @id
+  openMinute  Int     @map("open_minute")
+  closeMinute Int     @map("close_minute")
+  closed      Boolean @default(false)
+
+  @@map("clinic_hours")
+}
+
+model Appointment {
+  id               String            @id @default(uuid()) @db.Uuid
+  reference        String            @unique
+  patientId        String            @map("patient_id") @db.Uuid
+  doctorId         String            @map("doctor_id") @db.Uuid
+  serviceId        String            @map("service_id") @db.Uuid
+  startsAt         DateTime          @map("starts_at") @db.Timestamptz(6)
+  endsAt           DateTime          @map("ends_at") @db.Timestamptz(6)
+  status           AppointmentStatus @default(CONFIRMED)
+  reminderConsent  Boolean           @default(false) @map("reminder_consent")
+  contactPhone     String?           @map("contact_phone")
+  cancellationReason String?         @map("cancellation_reason")
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+
+  patient  User     @relation("PatientAppointments", fields: [patientId], references: [id], onDelete: Cascade)
+  doctor   Doctor   @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  service  Service  @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  reminders Reminder[]
+  records   ClinicalRecord[]
+
+  @@index([doctorId, startsAt])
+  @@index([patientId, startsAt])
+  @@map("appointments")
+}
+
+model ClinicalRecord {
+  id            String   @id @default(uuid()) @db.Uuid
+  patientId     String   @map("patient_id") @db.Uuid
+  doctorId      String   @map("doctor_id") @db.Uuid
+  appointmentId String?  @map("appointment_id") @db.Uuid
+  diagnosis     String
+  procedure     String
+  plan          String?
+  aftercare     String?
+  recordedAt    DateTime @default(now()) @map("recorded_at")
+
+  patient     User         @relation("PatientRecords", fields: [patientId], references: [id], onDelete: Cascade)
+  doctor      Doctor       @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+
+  @@index([patientId, recordedAt])
+  @@map("clinical_records")
+}
+
+model Reminder {
+  id            String         @id @default(uuid()) @db.Uuid
+  appointmentId String         @map("appointment_id") @db.Uuid
+  channel       String         @default("whatsapp")
+  scheduledFor  DateTime       @map("scheduled_for") @db.Timestamptz(6)
+  status        ReminderStatus @default(PENDING)
+  sentAt        DateTime?      @map("sent_at") @db.Timestamptz(6)
+  error         String?
+  createdAt     DateTime       @default(now()) @map("created_at")
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+
+  @@index([status, scheduledFor])
+  @@map("reminders")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  actorId   String?  @map("actor_id") @db.Uuid
+  action    String
+  entity    String
+  entityId  String?  @map("entity_id")
+  meta      Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entity, entityId])
+  @@map("audit_logs")
+}
