@@ -1,0 +1,214 @@
+# Viola Aesthetic & Dental Clinics
+
+A working clinic platform for Viola (First Settlement, New Cairo): a bilingual marketing site,
+a patient portal that books real appointments, and the Express/PostgreSQL API behind both.
+
+Built for the CSE-4 Web Programming project proposal, phases 0–2:
+
+| Phase | Scope | State |
+| --- | --- | --- |
+| 0 | Data model, migrations, seed | Done |
+| 1 | Marketing site + service catalogue, EN/AR | Done |
+| 2 | Accounts, booking, patient portal | Done |
+| 3 | Doctor EMR, reception calendar, WhatsApp delivery | Next round |
+
+Nothing about the clinic is invented. Hours, address, phone, doctor names and specialities come
+from the clinic; treatment durations in the seed are provisional and are deliberately not shown on
+marketing pages. A quote follows the examination, as the clinic itself says.
+
+## Stack
+
+- **API** — Node 22+, Express 4, Prisma 6, PostgreSQL on Supabase (session pooler), zod, helmet,
+  bcryptjs, jose (signed httpOnly cookie), libphonenumber-js.
+- **Marketing site** — hand-written HTML, CSS and one small script. No framework, no build step.
+- **Patient portal** — React 18 + Vite, React Router, no UI kit. Built into `public/app/`.
+- **Deployment** — one Vercel project: static `public/` + one serverless function (`api/[...path].js`).
+
+## Quick start
+
+```bash
+npm install
+npm --prefix portal install
+cp .env.example .env          # fill DATABASE_URL, JWT_SECRET, CRON_SECRET
+npx prisma migrate deploy      # or: npx prisma migrate dev
+npm run seed
+npm run dev                    # API + marketing site on http://localhost:3000
+```
+
+The portal is built into `public/app/`, so `npm run dev` is enough to use it at
+`http://localhost:3000/app/`. If that folder is missing (a fresh clone — the build is not tracked),
+run `npm run build:portal` once. To work on the portal with hot reload:
+
+```bash
+npm run dev:portal             # Vite on :5173, proxies /api and /assets to :3000
+```
+
+The marketing site is available at `/` and `/ar/`. Every page reads its language from
+`<html lang>`, so the Arabic edition is a sibling folder (`public/ar/`), not a runtime translation.
+
+### Demo accounts
+
+Seeded by `npm run seed`:
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Patient | `patient@demo.violaclinics.eg` | `ViolaPatient2026!` |
+| Reception | `reception@demo.violaclinics.eg` | `ViolaStaff2026!` |
+| Admin | `admin@demo.violaclinics.eg` | `ViolaStaff2026!` |
+
+Reception and admin accounts can log in but their screens are phase 3. The patient account has
+sample appointments; new registrations start empty.
+
+### Demo walkthrough (about four minutes)
+
+1. Open `/` — click any tab on the shade rail; the card, group and note change. Switch to
+   `العربية` and the page flips to RTL with Amiri and Arabic shade notes.
+2. Open `/app/`, sign in as the demo patient. **Book**: treatment → doctor → day and time →
+   confirm. The reference (e.g. `VC-4EC536EC`) and the appointment appear under **My appointments**.
+3. On that appointment: toggle the WhatsApp reminder, then cancel it. Both persist across a
+   reload; the cancelled card dims and the pending reminder is skipped.
+4. Show the sweep: `curl -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/reminders`.
+5. Double booking: `npm test` — the race test prints one `201` and one `409` for the same slot.
+
+## How booking works
+
+Availability is derived per request, never stored:
+
+```
+clinic open hours ∩ doctor's shift − active appointments
+  stepped by the treatment duration, minus a 60-minute lead time
+```
+
+- Times are stored in UTC and rendered in the clinic's day (`Africa/Cairo`). The API also returns
+  `localDate`, `localTime` and `endTime` so a browser in any time zone shows the clinic's calendar.
+- Friday is closed; the seed shifts are Sat–Thu 14:30–22:30.
+- A patient can only book a doctor who performs the chosen treatment.
+- Double booking is blocked twice: an in-transaction overlap check, and a PostgreSQL
+  `EXCLUDE USING gist` constraint on `(doctorId, tstzrange(startsAt, endsAt))`. Two simultaneous
+  requests for the same slot produce exactly one `201` and one `409` — covered by a test.
+- WhatsApp reminders are opt-in per appointment and created in the same transaction as the
+  booking. Delivery is a dry run until WhatsApp Cloud API credentials exist; the sweep marks each
+  reminder `SENT` (dry-run) or `SKIPPED` (appointment cancelled) and records why.
+
+## API
+
+All routes are JSON. Auth is a signed httpOnly cookie (`viola_session`, 7 days, `sameSite=lax`),
+with a `sessionVersion` counter so logout invalidates every issued token.
+
+| Method | Route | Auth | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/api/health` | — | Liveness + database round-trip |
+| `POST` | `/api/auth/register` | — | Create a patient account |
+| `POST` | `/api/auth/login` | — | Start a session |
+| `POST` | `/api/auth/logout` | — | End the session everywhere |
+| `GET` | `/api/auth/me` | cookie | Current user |
+| `GET` | `/api/services?category=&q=` | — | Catalogue (`DENTAL`, `ORTHODONTICS`, `AESTHETICS`) |
+| `GET` | `/api/doctors?serviceId=` | — | Doctors, filtered to those who perform a treatment |
+| `GET` | `/api/clinic-hours` | — | Weekly hours in clinic time |
+| `GET` | `/api/appointments/availability?doctorId=&serviceId=&date=` | — | Open slots for one day |
+| `POST` | `/api/appointments` | patient | Book a slot (`201`, `409` if just taken) |
+| `GET` | `/api/appointments/mine` | patient | Own appointments, newest first |
+| `PATCH` | `/api/appointments/:id/cancel` | owner/staff | Cancel; skips pending reminders |
+| `PATCH` | `/api/appointments/:id/reminder` | owner | Turn the WhatsApp reminder on/off |
+| `POST` | `/api/cron/reminders` | `Bearer CRON_SECRET` | Run the reminder sweep now (demo button) |
+| `GET` | `/api/cron/reminders` | `Bearer CRON_SECRET` | Same sweep, for Vercel Cron |
+
+Errors are uniform: `{ "error": { "message": "...", "code": "..." } }`.
+
+## Marketing site
+
+Five pages, twice:
+
+| EN | AR | Content |
+| --- | --- | --- |
+| `index.html` | `ar/index.html` | Hero, shade-guide interaction, treatments, doctors, reviews, visit |
+| `dental.html` | `ar/dental.html` | Dental and orthodontic treatments |
+| `aesthetic.html` | `ar/aesthetic.html` | Aesthetic treatments |
+| `reviews.html` | `ar/reviews.html` | Three verbatim Google reviews, linked to source |
+| `contact.html` | `ar/contact.html` | Address, map, phone, WhatsApp, hours |
+
+- Arabic pages set `lang="ar" dir="rtl"` and load Amiri for display type; Latin treatment names keep
+  `dir="ltr"` so the mirrored rows stay readable.
+- Fonts are self-hosted in `public/assets/fonts/` (Bodoni Moda, Rubik, Amiri), so the site renders
+  correctly offline and without a third-party font request.
+- Booking is WhatsApp or a phone call — the marketing pages do not pretend to hold a live
+  calendar. The portal is the real booking path.
+- `public/site.js` is the only marketing script: it renders the interactive VITA shade guide and
+  the current opening status. CSP is `script-src 'self'`; there is no inline script anywhere.
+
+## Data model
+
+`prisma/schema.prisma` — users (patient/reception/doctor/admin), doctor profiles and weekly
+shifts, treatments with category and duration, clinic hours, appointments with a generated
+reference, reminders, and an audit log. The overlap constraint is a raw-SQL migration
+(`prisma/migrations/*_appointment_no_overlap`).
+
+Re-run `npm run seed` is destructive for catalogue rows and demo accounts; it is meant for a
+fresh database, not for production data.
+
+## Deployment (Vercel + Supabase)
+
+1. Create a Supabase project, copy the **session pooler** connection string (port 5432,
+   `sslmode=require`) into `DATABASE_URL`.
+2. In Vercel, import the repo and set the same environment variables plus `JWT_SECRET` and
+   `CRON_SECRET` (any 32+ byte random string). `JWT_ISSUER` defaults to `viola-clinics`.
+3. Deploy. `vercel.json` installs the portal, runs `prisma generate`, builds the portal into
+   `public/app/`, and serves `public/` statically. `api/[...path].js` handles every `/api/*` call.
+4. Run `npx prisma migrate deploy` once against the production database (locally, with the
+   production `DATABASE_URL`), then `npm run seed` if you want demo accounts in the deployed demo.
+5. Vercel Cron calls `GET /api/cron/reminders` daily at 12:00 UTC with
+   `Authorization: Bearer $CRON_SECRET` (Vercel adds it automatically when the variable exists).
+
+**Hobby plan caveats, for the record:** cron runs at most once a day and may fire any time within
+that hour; serverless functions are capped (30 s is configured, 60 s is the Hobby ceiling), and the
+Hobby plan is for non-commercial use. A real clinic deployment needs Pro for frequent reminders and
+a WhatsApp Business Cloud API number. Until then the sweep is a dry run by design.
+
+## Tests
+
+```bash
+npm test
+```
+
+`tests/appointments.test.js` runs against the real database (Supabase) and cleans up its own
+users. It covers the catalogue, auth guards, slot generation, validation, the parallel
+double-booking race, cancellation, and the reminder toggle.
+
+## Known placeholders
+
+- **Photography** — the site is deliberately type-led; no stock photos. The shot list and where
+  each frame lands is in `docs/photos.md`.
+- **Logo** — currently a 150 × 150 JPG (`public/assets/logo.jpg`); the vector original is still
+  needed for favicons and social cards.
+- **Treatment durations** — provisional seed values; the portal shows them as `{{n}} min`, the
+  marketing site shows none.
+- **Doctor name spelling** — the site says "Dr. Logyen Al Khawaga" per the proposal; Instagram uses
+  `dr.logayn`. Pending confirmation.
+- **Reviews** — three of the clinic's Google reviews are published verbatim; the Arabic originals
+  of the rest were not supplied, so the Arabic reviews page shows the English originals with
+  `lang="en" dir="ltr"` rather than machine translations.
+- **Prices** — none published; the site states that a quote follows the examination.
+
+## Deviations from the proposal
+
+- Reminders use **Vercel Cron** instead of `node-cron` in a long-running process, because the
+  deployment target is serverless. The sweep endpoint is also callable manually, which is how the
+  demo shows it working.
+- Sessions use a signed JWT cookie with a `sessionVersion` column instead of a session table —
+  fewer round-trips per request on serverless and instant global logout.
+- The portal i18n is a small in-house provider (dictionary + `dir` switch) rather than
+  react-i18next, keeping the portal dependency list to React, React DOM and React Router.
+
+## Repository map
+
+```
+api/[...path].js         Vercel serverless entry (Express app)
+server/                  env, Prisma client, auth, availability, routes
+prisma/                  schema, migrations, seed
+public/                  marketing site (EN + ar/), assets, portal build (app/)
+portal/                  React + Vite patient portal source
+tests/                   API integration tests
+scripts/                 design-QA probes (Puppeteer, not part of the app)
+docs/                    photo brief
+.hallmark/               design decisions and lint record
+```
