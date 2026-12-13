@@ -96,15 +96,16 @@ render a page whose numbering or markers are wrong.
 reviewer named, as they spelled it; it is `null` when they named nobody. `badge` is `null` when
 Google shows no badge.
 
-## Open questions for the clinic
+## Settled questions
 
-- **"Logyen"** is the spelling the site uses for Dr. Logyen Al Khawaga. The reviewers write Logayn,
-  Logine and لجين. The page keeps each reviewer's spelling inside the quote and says so in a note
-  under the legend: *"Doctor names inside the quotes appear as the reviewer spelled them… The clinic
-  writes Logyen."* If the clinic confirms a different official spelling, the site copy changes; the
-  quotes do not.
-- **Dr. Lama's surname** could not be confirmed from any supplied material, so reviews naming her
-  are published as written and the doctor entry carries no surname.
+- **"Logyen" is correct.** The clinic confirmed the spelling of Dr. Logyen Al Khawaga, so the site
+  copy stands. Reviewers write Logayn, Logine and لجين; those stay exactly as they typed them,
+  because the page reproduces reviews verbatim. The note under the legend — *"Doctor names inside
+  the quotes appear as the reviewer spelled them… The clinic writes Logyen."* — is what reconciles
+  the two, and it now reads as a correction rather than an open question.
+- **Dr. Lama carries no surname.** The build's existing form is right: reviews naming her are
+  published as written and the doctor entry is `Dr. Lama`. Her appointment lengths remain
+  provisional demo data, like every other duration in the seed.
 
 ## Deciding not to do things
 

@@ -5,9 +5,9 @@
  * Treatment durations are provisional planning values and should be replaced with the
  * clinic's own scheduling rules before the system is used with real patients.
  *
- * Dr. Lama, her service list, and the implants, skin tag removal and plasma services were
- * added after the clinic's Google reviews named them. Her surname and exact scope are still
- * unconfirmed, so treat them as demo data like the durations.
+ * Dr. Lama, her service list, and the implants, skin tag removal and plasma services were added
+ * after the clinic's Google reviews named them. Her service list and durations are demo data like
+ * the durations above; the clinic confirmed she is entered as "Dr. Lama" with no surname.
  */
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
