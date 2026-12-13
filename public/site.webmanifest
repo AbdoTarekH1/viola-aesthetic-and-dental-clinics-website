@@ -1,0 +1,17 @@
+{
+  "name": "Viola Aesthetic & Dental Clinics",
+  "short_name": "Viola Clinics",
+  "description": "Dental and aesthetic clinics on one floor at Seven Days Mall, El Banafseg, New Cairo.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f2ea",
+  "theme_color": "#6747aa",
+  "lang": "en",
+  "dir": "ltr",
+  "icons": [
+    { "src": "/assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/assets/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/assets/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

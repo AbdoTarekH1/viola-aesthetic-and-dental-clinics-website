@@ -98,6 +98,19 @@ when it runs past 200 characters, so long reviews stay readable instead of becom
   `dir` set per review so a mid-paragraph emoji or Latin name keeps its order.
 - Arabic quote marks open with `”` and close with `“`, the way Arabic reads; English uses `“…”`.
 
+## Icons and share cards
+
+- The icon is the knot monogram alone, on the violet sampled from the source file rather than from
+  the token, so artwork and padding meet without a seam. The wordmark is dropped below 100 px — it
+  turns into four grey pixels — and nothing is redrawn.
+- The share card is a poster of the site, not a separate design: eyebrow and address bound the top,
+  the headline sits low in the display face, and the sixteen VITA chips run under a hairline with
+  `VITA classical` at the far end. It is rendered from the live page, so it cannot drift.
+- `og:type`, `og:site_name`, `og:image` and `twitter:card summary_large_image` on every page, with
+  Arabic pages pointing at the Arabic card and describing it in Arabic. No `og:title` or
+  `og:description`: crawlers fall back to `<title>` and the description, and one source of truth
+  beats two copies of the same sentence.
+
 ## Floor rules (Hallmark, always on)
 
 No gradient text. No glassmorphism. No emoji as icons. No generic three-card feature grid. No

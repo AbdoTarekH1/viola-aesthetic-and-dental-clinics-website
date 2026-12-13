@@ -29,11 +29,14 @@ Seven frames cover the whole site. Shoot them in one session so the light and co
 
 ## Logo
 
-The current file is a 150 × 150 JPG, which is enough for a favicon and nothing else. Needed:
+The 747 px violet lockup now yields a full icon set and a 224 px tile; see `docs/assets.md`. What is
+still needed:
 
-- vector original (SVG or AI/PDF) in the violet `#6747AA`;
-- one-colour white version for the dark footer if the mark is ever placed on violet;
+- vector original (SVG or AI/PDF) in the violet sampled from the mark, `rgb(102, 70, 169)`;
+- one-colour white version for placing the mark on violet;
 - clear space of at least the height of the "V" on all sides;
 - written confirmation of the clinic's name in English and Arabic exactly as it should be set.
 
-Until the vector arrives, keep `public/assets/logo.jpg` — do not trace or redraw the mark.
+Until the vector arrives both scripts only crop and resize the supplied file — the mark is never
+traced or redrawn. The lotus-and-"VIOLA CLINIC" artwork in `viola-logo-white-bg.jpg` is an older
+identity and is not used anywhere.

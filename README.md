@@ -164,6 +164,11 @@ that hour; serverless functions are capped (30 s is configured, 60 s is the Hobb
 Hobby plan is for non-commercial use. A real clinic deployment needs Pro for frequent reminders and
 a WhatsApp Business Cloud API number. Until then the sweep is a dry run by design.
 
+**The share-card URL:** `og:image` and `og:url` are absolute and point at
+`https://viola-dental-branding-website.vercel.app` — the address Vercel gives the project when it is
+named after the repository. If the project is named differently, or a custom domain is attached,
+that host appears in ten heads and needs one find-and-replace.
+
 ## Tests
 
 ```bash
@@ -182,8 +187,9 @@ portal. A red check means the schema or the build broke, not the clinic.
 
 - **Photography** — the site is deliberately type-led; no stock photos. The shot list and where
   each frame lands is in `docs/photos.md`.
-- **Logo** — currently a 150 × 150 JPG (`public/assets/logo.jpg`); the vector original is still
-  needed for favicons and social cards.
+- **Logo** — the vector original has never been supplied. What ships is derived from the clinic's
+  own 747 px violet lockup by `scripts/build-assets.mjs`: a cropped monogram for the icons and a
+  224 px tile for the footer and visit blocks. Nothing is traced or redrawn. See `docs/assets.md`.
 - **Treatment durations** — provisional seed values; the portal shows them as `{{n}} min`, the
   marketing site shows none.
 - **Doctor name spelling** — the site says "Dr. Logyen Al Khawaga" per the proposal; Instagram uses
@@ -216,8 +222,8 @@ public/                  marketing site (EN + ar/), assets, portal build (app/)
 portal/                  React + Vite patient portal source
 data/reviews.json        the 30 published reviews, verbatim from the Google export
 tests/                   API integration tests
-scripts/                 build-reviews.mjs and design-QA probes (Puppeteer)
-docs/                    photo brief, review provenance
+scripts/                 build-assets.mjs, build-og.mjs, build-reviews.mjs
+docs/                    asset pipeline, photo brief, review provenance
 .hallmark/               design decisions and lint record
 .github/workflows/       CI: install, `prisma validate`, portal build
 ```
