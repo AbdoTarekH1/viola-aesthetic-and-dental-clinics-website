@@ -54,4 +54,15 @@ await sharp(await onViolet(512, 0.58)).toFile(join(OUT, 'icon-maskable-512.png')
 /* The footer and visit blocks render the full lockup at 46 and 112 CSS px. */
 await sharp(SRC).resize({ width: 224 }).png({ compressionLevel: 9 }).toFile(join(OUT, 'logo-224.png'));
 
+/* The one photograph on the site. teeth-whitning.jpg is a poster with its headline burned in, but
+ * the before/after frame inside it is a clean rectangle with no type, so it crops out whole. */
+const WHITENING = join(SRC_DIR, 'teeth-whitning.jpg');
+if (existsSync(WHITENING)) {
+  await sharp(WHITENING)
+    .extract({ left: 140, top: 536, width: 800, height: 390 })
+    .jpeg({ quality: 88, mozjpeg: true })
+    .toFile(join(OUT, 'whitening-before-after.jpg'));
+  console.log('plate: whitening-before-after.jpg 800x390');
+}
+
 console.log(`icons: 32, 180, 192, 512, maskable-512 · logo-224 · violet ${bg.r},${bg.g},${bg.b}`);

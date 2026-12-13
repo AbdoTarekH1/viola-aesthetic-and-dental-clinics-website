@@ -16,14 +16,19 @@ knot monogram, "Viola Clinics" in white, the brass chevron.
 | Output | Size | Used for |
 | --- | --- | --- |
 | `icon-32.png` | 32 | `<link rel="icon">` |
-| `icon-180.png` | 180 | `apple-touch-icon` |
+| `icon-180.png` | 180 | `apple-touch-icon`, and the footer mark at 46 CSS px |
 | `icon-192.png`, `icon-512.png` | 192, 512 | `site.webmanifest` |
 | `icon-maskable-512.png` | 512 | manifest, `purpose: maskable` — mark inside the 80% safe circle |
-| `logo-224.png` | 224 | footer mark (46 CSS px) and the visit block (112 CSS px) |
+| `logo-224.png` | 224 | the visit block on the home and contact pages, at 112 CSS px |
 
 The icons crop to a square around the monogram alone. At 32 px the lockup's wordmark is four grey
 pixels, so it is left out; the knot, the R mark and the chevron are what survive. The crop box lives
 at the top of the script.
+
+Two sizes, two crops, on purpose. The **footer** sets 46 CSS px beside a wordmark already set in
+the display face, so it takes the icon — the mark filling the tile, the same file the browser uses
+for the tab. The **visit block** is 112 CSS px and reads as the physical sign on the mall wall, so
+it takes the whole lockup. A 46 px copy of the lockup is a violet square with a smudge on it.
 
 The background of every icon is the violet sampled from the source file's own corner, not the
 stylesheet token, so padding and artwork meet with no seam.
@@ -34,6 +39,29 @@ the right answer and still unsupplied.
 The older mark — a lotus outline over "VIOLA CLINIC" — appears in
 `viola-logo-white-bg.jpg` and is **not used**. It is a different identity from the lockup on the
 clinic's posters, packaging and Instagram, and two marks on one site would read as a mistake.
+
+## The one photograph
+
+```
+node scripts/build-assets.mjs --src "../Project Images"
+```
+
+`whitening-before-after.jpg`, 800 × 390, 45 KB, is the only photograph on the site.
+
+The clinic's files are designed posters — headline, offer, logo, all burned in — so they cannot be
+used as photographs. One is the exception: `teeth-whitning.jpg` carries a before/after frame as a
+clean rounded rectangle with no type inside it. The script crops inside that frame and nothing else.
+The result sits at the foot of the dental catalogue, beside the prices note, so the result and the
+caveat about quoting after an examination are read together.
+
+The crop box is in `build-assets.mjs` beside the icon box. If the source file is replaced, re-check
+the box before rebuilding: it is measured to the frame, and the frame is not in the same place on
+every poster.
+
+`veneers.jpg` was considered and rejected. It holds a shade guide in a gloved hand, but at 640 px
+wide, white on white, with the tab tips clipped — and the site already owns that motif as the drawn,
+interactive shade rail on the home page. A dim photograph beside a deliberately drawn instrument
+weakens the signature rather than reinforcing it.
 
 ## Link preview cards
 
@@ -70,7 +98,7 @@ Arabic pages point at `og-ar.jpg` and describe it in Arabic. Paths to local file
 | Asset | Command | Runs in CI |
 | --- | --- | --- |
 | Reviews pages and home quotes | `npm run build:reviews` | no — output is committed |
-| Icons and logo | `npm run build:assets` | no — needs the source folder |
+| Icons, logo and the photograph | `npm run build:assets` | no — needs the source folder |
 | Link preview cards | `npm run build:og` | no — needs Chrome |
 | Patient portal | `npm run build` | yes |
 

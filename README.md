@@ -185,15 +185,18 @@ portal. A red check means the schema or the build broke, not the clinic.
 
 ## Known placeholders
 
-- **Photography** — the site is deliberately type-led; no stock photos. The shot list and where
-  each frame lands is in `docs/photos.md`.
-- **Logo** — the vector original has never been supplied. What ships is derived from the clinic's
-  own 747 px violet lockup by `scripts/build-assets.mjs`: a cropped monogram for the icons and a
-  224 px tile for the footer and visit blocks. Nothing is traced or redrawn. See `docs/assets.md`.
+- **Photography** — the site is type-led; no stock photos. There is one image: a before/after
+  whitening frame cropped out of the clinic's own poster, at the foot of the dental catalogue. The
+  seven frames the site is designed around, what each must show and where it lands are in
+  `docs/photos.md`.
+- **Logo** — there is no vector original. What ships is derived from the clinic's own 747 px violet
+  lockup by `scripts/build-assets.mjs`: a cropped monogram for the icons and a 224 px tile for the
+  footer and visit blocks. Nothing is traced or redrawn. See `docs/assets.md`.
 - **Treatment durations** — provisional seed values; the portal shows them as `{{n}} min`, the
   marketing site shows none.
-- **Doctor name spelling** — the site says "Dr. Logyen Al Khawaga" per the proposal; Instagram uses
-  `dr.logayn`. Pending confirmation.
+- **Doctor names** — `Dr. Logyen Al Khawaga` is the clinic's spelling, confirmed; reviewers write
+  Logayn, Logine and لجين, and the page keeps their spelling inside the quote with a note. Dr. Lama
+  carries no surname: the clinic uses the first name alone.
 - **Reviews** — all 31 Google reviews that carry text are used. Thirty are published on
   `reviews.html`, grouped dental / aesthetic / the clinic and dated newest first, with the single
   one-star review kept in its own closing section; the one left out is the clinic's own doctor's.
