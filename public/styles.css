@@ -1,7 +1,7 @@
 /* Hallmark · shape: The Shade Wall · genre: editorial · theme: custom · job: book · idea: "A dental shade guide turned into the page's one interactive object, in the clinic's own violet." · vibe: "clinical luxury, warm bone, one violet"
  * paper: oklch(96.3% 1% 72.7) · accent: oklch(48.4% 15.2% 295) · display: Bodoni Moda · body: Rubik · hero: headline left, the shade wall right, a full-width rail beneath · nav: wordmark left, pages centre, language and book right · footer: logo tile, three columns, one hairline credit
  * axes: bone/violet/violet · posture: editorial split with an instrument · contrast: pass · fold: pass · v2.0.0 */
-/* Hallmark · pre-emit critique: P_ H2 E3 S2 R_ V1 · weakest: section rhythm, so the two treatment indexes change composition and the reviews run as a two-column quote field instead of a card row */
+/* Hallmark · pre-emit critique: P_ H2 E3 S2 R_ V1 · weakest: section rhythm, so the two treatment indexes change composition and the reviews run as a dated register instead of a quote field or a card row */
 @import url("./tokens.css");
 @import url("./base.css");
 
@@ -367,6 +367,10 @@
 .section { padding-block-start: var(--section-gap); }
 .section--tight { padding-block-start: var(--section-gap-s); }
 
+/* The catalogue's table and callout are one object, so the section closes with its own
+ * air and the roster below starts on a screen of its own. */
+.section--catalogue { padding-block-end: var(--space-2xl); }
+
 .section__head {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -547,16 +551,6 @@
 }
 
 .voices__credit .text-link { font-size: var(--text-sm); }
-
-.voice--link { display: flex; flex-direction: column; justify-content: flex-end; }
-
-/* the reviews page stacks them, so the display quotes get room to breathe */
-.voices--stack { grid-template-columns: minmax(0, 1fr); gap: var(--space-2xl); max-inline-size: 70ch; }
-.voices--stack .voice blockquote[lang="en"] { font-size: var(--text-2xl); }
-.voices--stack .voice figcaption { margin-block-start: var(--space-sm); }
-
-.voices--three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-xl) var(--space-2xl); }
-.voices--three .voice blockquote[lang="en"] { font-size: var(--text-lg); line-height: 1.5; }
 
 :root[lang="ar"] .voice blockquote { font-size: 1.35rem; }
 
@@ -798,6 +792,8 @@
 
 .steps li { padding-block-start: var(--space-md); border-block-start: 2px solid var(--color-accent); }
 
+.steps--four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
 .steps h3 {
   font-family: var(--font-display);
   font-size: var(--text-xl);
@@ -929,6 +925,7 @@
   .shade-rail { grid-template-columns: repeat(8, minmax(0, 1fr)); }
   .index-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .roster--four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .steps--four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 46rem) {
@@ -948,6 +945,7 @@
   .treatment__ar { text-align: start; }
   .roster { grid-template-columns: minmax(0, 1fr); }
   .roster--four { grid-template-columns: minmax(0, 1fr); }
+  .steps--four { grid-template-columns: minmax(0, 1fr); }
   .footer__grid { grid-template-columns: minmax(0, 1fr); }
   .shade-rail { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .shade-chip { block-size: 44px; }

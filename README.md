@@ -124,7 +124,7 @@ Five pages, twice:
 | `index.html` | `ar/index.html` | Hero, shade-guide interaction, treatments, doctors, reviews, visit |
 | `dental.html` | `ar/dental.html` | Dental and orthodontic treatments |
 | `aesthetic.html` | `ar/aesthetic.html` | Aesthetic treatments |
-| `reviews.html` | `ar/reviews.html` | Three verbatim Google reviews, linked to source |
+| `reviews.html` | `ar/reviews.html` | Thirty Google reviews in a dated register |
 | `contact.html` | `ar/contact.html` | Address, map, phone, WhatsApp, hours |
 
 - Arabic pages set `lang="ar" dir="rtl"` and load Amiri for display type; Latin treatment names keep
@@ -188,9 +188,12 @@ portal. A red check means the schema or the build broke, not the clinic.
   marketing site shows none.
 - **Doctor name spelling** — the site says "Dr. Logyen Al Khawaga" per the proposal; Instagram uses
   `dr.logayn`. Pending confirmation.
-- **Reviews** — three of the clinic's Google reviews are published verbatim; the Arabic originals
-  of the rest were not supplied, so the Arabic reviews page shows the English originals with
-  `lang="en" dir="ltr"` rather than machine translations.
+- **Reviews** — all 31 Google reviews that carry text are used. Thirty are published on
+  `reviews.html`, grouped dental / aesthetic / the clinic and dated newest first, with the single
+  one-star review kept in its own closing section; the one left out is the clinic's own doctor's.
+  Fourteen reviews were posted with no words at all and cannot be quoted. Text is never translated,
+  shortened or tidied, and the reviewer name and badge are as Google shows them. No average rating
+  is printed, because a stored number would go stale. Details in `docs/reviews.md`.
 - **Prices** — none published; the site states that a quote follows the examination.
 
 ## Deviations from the proposal
@@ -211,9 +214,10 @@ server/                  env, Prisma client, auth, availability, routes
 prisma/                  schema, migrations, seed
 public/                  marketing site (EN + ar/), assets, portal build (app/)
 portal/                  React + Vite patient portal source
+data/reviews.json        the 30 published reviews, verbatim from the Google export
 tests/                   API integration tests
-scripts/                 design-QA probes (Puppeteer, not part of the app)
-docs/                    photo brief
+scripts/                 build-reviews.mjs and design-QA probes (Puppeteer)
+docs/                    photo brief, review provenance
 .hallmark/               design decisions and lint record
 .github/workflows/       CI: install, `prisma validate`, portal build
 ```
