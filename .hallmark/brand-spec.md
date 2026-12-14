@@ -98,6 +98,35 @@ when it runs past 200 characters, so long reviews stay readable instead of becom
   `dir` set per review so a mid-paragraph emoji or Latin name keeps its order.
 - Arabic quote marks open with `”` and close with `“`, the way Arabic reads; English uses `“…”`.
 
+## Icons and share cards
+
+- The icon is the knot monogram alone, on the violet sampled from the source file rather than from
+  the token, so artwork and padding meet without a seam. The wordmark is dropped below 100 px — it
+  turns into four grey pixels — and nothing is redrawn.
+- The share card is a poster of the site, not a separate design: eyebrow and address bound the top,
+  the headline sits low in the display face, and the sixteen VITA chips run under a hairline with
+  `VITA classical` at the far end. It is rendered from the live page, so it cannot drift.
+- `og:type`, `og:site_name`, `og:image` and `twitter:card summary_large_image` on every page, with
+  Arabic pages pointing at the Arabic card and describing it in Arabic. No `og:title` or
+  `og:description`: crawlers fall back to `<title>` and the description, and one source of truth
+  beats two copies of the same sentence.
+- Two crops of the same mark, chosen by size: the footer takes the icon at 46 px beside a wordmark
+  already set in the display face, the visit block takes the full lockup at 112 px and reads as the
+  sign on the wall.
+
+## Photography
+
+- There is one photograph. It is a before/after frame cropped out of the clinic's own whitening
+  poster, and it sits at the foot of the dental catalogue beside the prices note — the result and
+  the caveat about quoting after an examination, read together.
+- Seven by seven columns against five, bottom-aligned, so the caption and the note share a baseline
+  under the image. The photo is `border-radius: var(--radius-card)` and nothing else: no frame, no
+  shadow, no tint, no hover. The page supplies the mood; the photograph supplies the room.
+- The caption states which side is which, because a before/after with no labels is a claim. In
+  Arabic the sides are named in reading order — right first.
+- Everything else waits. The posters are designed collateral with the headline burned in, and a
+  strip of six of them would read as an Instagram dump.
+
 ## Floor rules (Hallmark, always on)
 
 No gradient text. No glassmorphism. No emoji as icons. No generic three-card feature grid. No
@@ -111,7 +140,7 @@ carousels. No fake dashboard screenshots. Content that is not known is not shown
 - **0 FAIL, 0 REFLEX, 6 WARN, 4 NOTE**
 - `WARN F1` straight apostrophes ×2 — inside quoted reviews ("…making sure I'm completely
   comfortable…"). The text is the reviewer's; changing it would break the promise the page makes.
-- `WARN 58` word budget at 1440 px: `dental.html` 92, `aesthetic.html` 84, `index.html` 82 words on
+- `WARN 58` word budget at 1440 px: `dental.html` 92, `aesthetic.html` 92, `index.html` 82 words on
   the densest screen. Those screens are the treatment table meeting the doctor roster (a comparison
   table of three-to-six-word descriptions, not a paragraph) and the home quote field. 1280×800,
   1920×1080 and 375 px all pass.
@@ -121,7 +150,10 @@ carousels. No fake dashboard screenshots. Content that is not known is not shown
   declares `copy: verbatim` in `public/reviews.css`, so the word-count gates read quoted evidence
   rather than marketing copy. A dated register is meant to be long; that is the page's argument.
 
-Fixes made in this pass: reviewer badge moved to its own line (one middle dot, as Google shows it);
+Fix made in this pass: the one photograph sits at the foot of the dental catalogue, and its caption
+was cut from 16 words to 12 so the screen it lands on stays at the 92 words already recorded.
+
+Earlier fixes, still standing: reviewer badge moved to its own line (one middle dot, as Google shows it);
 `letter-spacing` removed from the numbered gutter; the reviews lede cut from 16 words to 11; the
 catalogue section closes with 64 px of its own air so the roster starts on a separate screen;
 register CSS moved out of `styles.css` into `public/reviews.css`.
