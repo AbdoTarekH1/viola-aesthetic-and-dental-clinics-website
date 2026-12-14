@@ -174,6 +174,10 @@ npm test
 users. It covers the catalogue, auth guards, slot generation, validation, the parallel
 double-booking race, cancellation, and the reminder toggle.
 
+CI does not run the suite: the tests need a live Postgres, and the runner has none. It installs both
+package trees, runs `prisma validate` against the placeholder in the workflow, and builds the
+portal. A red check means the schema or the build broke, not the clinic.
+
 ## Known placeholders
 
 - **Photography** — the site is deliberately type-led; no stock photos. The shot list and where
@@ -211,4 +215,5 @@ tests/                   API integration tests
 scripts/                 design-QA probes (Puppeteer, not part of the app)
 docs/                    photo brief
 .hallmark/               design decisions and lint record
+.github/workflows/       CI: install, `prisma validate`, portal build
 ```

@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      # `prisma validate` parses the datasource but never connects, so a placeholder is enough.
+      # No step here reaches a real database.
+      DATABASE_URL: postgresql://user:pass@localhost:5432/viola
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Install the portal
+        run: npm ci --prefix portal
+
+      - name: Validate the schema
+        run: npx prisma validate
+
+      - name: Build the portal
+        run: npm run build
+
+# The test suite is not run here on purpose: it talks to a real Postgres instance
+# (tests/appointments.test.js books, cancels and sweeps appointments), and that database lives in
+# the project's Supabase account, not in the runner. Run `npm test` locally against it instead.
