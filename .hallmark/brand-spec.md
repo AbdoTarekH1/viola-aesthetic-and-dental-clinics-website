@@ -76,8 +76,27 @@ The same component is mirrored in Arabic with Arabic notes, not translated label
 - No prices on marketing pages. The line is: a quote follows the examination.
 - Arabic is written as Arabic, not as translated English: same facts, natural syntax, no
   transliterated brand voice.
-- Reviews are quoted verbatim and linked to their source. There are three, not a wall of five-star
-  cards.
+- Reviews are quoted verbatim from Google Maps and linked to their source. The register publishes
+  thirty of thirty-one written reviews, including the 1★, with no average printed. Nothing is
+  paraphrased, translated or tidied.
+
+## The register (reviews page)
+
+The reviews page is a dated register, not a testimonial wall. Every row carries a number, a date, a
+star glyph and the reviewer's screen name; the quote is set in the display face at 24 px, or at 18 px
+when it runs past 200 characters, so long reviews stay readable instead of becoming a poster.
+
+- Three groups — Dental, Aesthetic, The clinic — each opening on a 2 px violet rule with a
+  one-line count note. Grouping follows what the review names, never what would balance the page.
+- Rows run newest first, numbered 01–30 continuously across groups; both language editions share
+  the numbering so a reader can compare them line for line.
+- The single 1★ review sits alone after the register, under its own heading, in the same
+  typography as the rest. It is not boxed, tinted red, or paired with a counter-quote.
+- Stars are `--color-accent-deep` (9.38:1 on paper). `--color-brass-deep` measured 4.43:1 and was
+  rejected for text.
+- Quotes hang from their own reading edge: English left, Arabic right, in both editions, with
+  `dir` set per review so a mid-paragraph emoji or Latin name keeps its order.
+- Arabic quote marks open with `”` and close with `“`, the way Arabic reads; English uses `“…”`.
 
 ## Floor rules (Hallmark, always on)
 
@@ -89,13 +108,24 @@ carousels. No fake dashboard screenshots. Content that is not known is not shown
 
 `sloplint --render` over the ten marketing pages (EN + AR), final pass:
 
-- **0 FAIL, 0 REFLEX, 2 WARN**
-- `WARN 58` word budget at 1440 px: `dental.html` 85 words, `aesthetic.html` 94 words on the
-  densest screen. That screen is where the treatment table, the price callout and the doctor
-  roster meet — a comparison table of three-to-six-word descriptions and a three-column roster,
-  not a paragraph. 1280×800, 1920×1080 and 375 px all pass. Accepted rather than inflating
-  whitespace further; closing 94 would mean cutting doctor descriptions for the metric.
-- Fixes made against earlier warnings: treatment rows 40 → 48 px padding, price callout 40 → 64 px
-  from the table, band 136 → 176 px from the section above, one redundant word in the contact
-  booking line.
+- **0 FAIL, 0 REFLEX, 6 WARN, 4 NOTE**
+- `WARN F1` straight apostrophes ×2 — inside quoted reviews ("…making sure I'm completely
+  comfortable…"). The text is the reviewer's; changing it would break the promise the page makes.
+- `WARN 58` word budget at 1440 px: `dental.html` 92, `aesthetic.html` 84, `index.html` 82 words on
+  the densest screen. Those screens are the treatment table meeting the doctor roster (a comparison
+  table of three-to-six-word descriptions, not a paragraph) and the home quote field. 1280×800,
+  1920×1080 and 375 px all pass.
+- `WARN F15` three column gaps (64 / 40 / 24 px) across multi-column sections: section-level,
+  component-level and inline metadata are different scales on purpose.
+- `NOTE 58` on both reviews pages: 264 words on a register screen, 1,269 on the page. The register
+  declares `copy: verbatim` in `public/reviews.css`, so the word-count gates read quoted evidence
+  rather than marketing copy. A dated register is meant to be long; that is the page's argument.
+
+Fixes made in this pass: reviewer badge moved to its own line (one middle dot, as Google shows it);
+`letter-spacing` removed from the numbered gutter; the reviews lede cut from 16 words to 11; the
+catalogue section closes with 64 px of its own air so the roster starts on a separate screen;
+register CSS moved out of `styles.css` into `public/reviews.css`.
+
+Earlier fixes, still standing: treatment rows 40 → 48 px padding, price callout 40 → 64 px from the
+table, one redundant word in the contact booking line.
 
