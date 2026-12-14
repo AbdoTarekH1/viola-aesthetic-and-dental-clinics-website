@@ -165,9 +165,9 @@ Hobby plan is for non-commercial use. A real clinic deployment needs Pro for fre
 a WhatsApp Business Cloud API number. Until then the sweep is a dry run by design.
 
 **The share-card URL:** `og:image` and `og:url` are absolute and point at
-`https://viola-dental-branding-website.vercel.app` — the address Vercel gives the project when it is
-named after the repository. If the project is named differently, or a custom domain is attached,
-that host appears in ten heads and needs one find-and-replace.
+`https://viola-aesthetic-and-dental-clinics.vercel.app`, the host the project serves from — checked
+against the live deployment, not assumed. It appears in ten heads and in this line; attaching a
+custom domain means one find-and-replace.
 
 ## Tests
 
