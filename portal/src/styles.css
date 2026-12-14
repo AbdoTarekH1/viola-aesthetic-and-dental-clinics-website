@@ -331,8 +331,10 @@ button {
   color: var(--on-accent);
 }
 
+/* Small buttons are still targets: 44 px, with the smallness in the horizontal padding and the
+ * type size instead of the height. */
 .btn--small {
-  min-block-size: 36px;
+  min-block-size: 44px;
   padding-inline: var(--space-md);
   font-size: var(--text-xs);
 }
@@ -349,6 +351,15 @@ button {
 .text-link {
   color: var(--accent-deep);
   font-size: var(--text-sm);
+}
+
+/* A link that stands alone — beside a button, or the only thing in its paragraph — is a control,
+ * not a word in a sentence, so it gets a control's height. */
+.mine__foot .text-link,
+.auth__aside a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
 }
 
 /* ------------------------------------------------------------------ forms */
@@ -449,9 +460,15 @@ button {
   border-block-end: 1px solid var(--rule);
 }
 
+/* The sign-in / register switch is a control, so it is 44 px like the nav. The label stays on the
+ * rule it underlines: the height grows above it, so the tab still reads as a tab and the 8 px gap
+ * to the active underline is the one it always had. */
 .tab {
   background: none;
   border: 0;
+  display: inline-flex;
+  align-items: flex-end;
+  min-block-size: 44px;
   padding: 0 0 var(--space-xs);
   margin-block-end: -1px;
   font-size: var(--text-sm);
@@ -567,7 +584,7 @@ button {
 }
 
 .chip {
-  min-block-size: 40px;
+  min-block-size: 44px;
   padding-inline: var(--space-md);
   background: transparent;
   border: 1px solid var(--rule);

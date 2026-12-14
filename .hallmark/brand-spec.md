@@ -150,6 +150,10 @@ carousels. No fake dashboard screenshots. Content that is not known is not shown
   ~500 px taller on a phone — and it is paid, because the phone number and WhatsApp are down there.
 - The wordmark keeps its baseline pair; its 44 px comes from 8 px of padding rather than
   `min-block-size`, which would have dropped the sub-line off the "Viola" baseline.
+- The portal is held to the same floor: the sign-in / register tabs, the sign-out button, the filter
+  chips, the small "Cancel" buttons and the phone link beside "Book" are 44 px. The phone and
+  WhatsApp in the portal's footer are 15 px because they sit in a sentence with `·` between them —
+  the inline exception again.
 
 ## Lint record
 
