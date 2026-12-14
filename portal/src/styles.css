@@ -166,20 +166,37 @@ button {
 }
 
 .nav a {
+  position: relative;
   text-decoration: none;
   color: var(--ink-2);
-  padding-block: 4px;
-  border-block-end: 1px solid transparent;
+  padding-block: var(--space-sm);
+}
+
+/* The rule under the link is a pseudo-element, not a border: the box is 44 px so a border would
+ * sit 12 px below the word. This keeps it 5 px under, where it was. */
+.nav a::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: calc(var(--space-sm) - 5px);
+  block-size: 1px;
+  background: transparent;
 }
 
 .nav a:hover {
   color: var(--ink);
-  border-block-end-color: var(--rule);
+}
+
+.nav a:hover::after {
+  background: var(--rule);
 }
 
 .nav a.active {
   color: var(--accent-deep);
-  border-block-end-color: var(--accent);
+}
+
+.nav a.active::after {
+  background: var(--accent);
 }
 
 .masthead__actions {
@@ -191,14 +208,19 @@ button {
 .lang {
   background: none;
   border: 0;
-  padding: 6px 2px;
+  padding: 0;
+  min-block-size: 44px;
   font-size: var(--text-sm);
   color: var(--ink-2);
-  border-block-end: 1px solid var(--rule);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 4px;
 }
 
 .lang:hover {
   color: var(--accent-deep);
+  text-decoration-color: var(--accent);
 }
 
 .page {
