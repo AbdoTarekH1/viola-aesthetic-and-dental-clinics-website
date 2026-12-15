@@ -9,6 +9,9 @@
       "maxDuration": 30
     }
   },
-  "rewrites": [{ "source": "/app/(.*)", "destination": "/app/index.html" }],
+  "rewrites": [
+    { "source": "/app/(.*)", "destination": "/app/index.html" },
+    { "source": "/api/:path*", "destination": "/api/__?__p=:path*" }
+  ],
   "crons": [{ "path": "/api/cron/reminders", "schedule": "0 12 * * *" }]
 }
