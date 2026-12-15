@@ -59,7 +59,9 @@
 
 .entry__quote {
   margin: 0;
-  max-inline-size: 58ch;
+  /* 30em holds a review to about 65 characters whatever size it is set in; the old
+   * 58ch measured Bodoni's wide digits, not its letters, and ran past 80. */
+  max-inline-size: 30em;
   font-family: var(--font-display);
   font-size: var(--text-xl);
   line-height: 1.45;
