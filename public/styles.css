@@ -24,10 +24,14 @@
   flex-wrap: wrap;
 }
 
+/* The wordmark is the home link, so it is a target: 42 px, not 44, because the height comes from
+ * padding — the pair is set baseline-to-baseline and min-block-size would drop the sub-line off the
+ * "Viola" baseline. 8 px each side is the spacing scale's step above the name's 26 px line box. */
 .wordmark {
   display: inline-flex;
   align-items: baseline;
   gap: var(--space-sm);
+  padding-block: var(--space-xs);
   text-decoration: none;
   margin-inline-end: auto;
 }
@@ -54,12 +58,15 @@
   flex-wrap: wrap;
 }
 
+/* Links are targets. The 44 px is padding, not an invisible overlay: at 14 px the text sits in a
+ * 20 px line box, and 12 px above and below makes the box you can see the box you can hit. The
+ * header is already 64 px tall, so nothing moves. */
 .nav a {
   position: relative;
   font-size: var(--text-sm);
   text-decoration: none;
   color: var(--color-ink-2);
-  padding-block: var(--space-2xs);
+  padding-block: var(--space-sm);
   transition: color var(--dur-micro) var(--ease-out);
 }
 
@@ -67,7 +74,8 @@
   content: "";
   position: absolute;
   inset-inline: 0;
-  inset-block-end: -2px;
+  /* 6 px under the word: the old 4 px padding plus a 2 px offset, kept now the box is taller. */
+  inset-block-end: calc(var(--space-sm) - 6px);
   block-size: 1px;
   background: currentColor;
   transform: scaleX(0);
@@ -87,14 +95,18 @@
 }
 
 .lang {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
   font-size: var(--text-sm);
-  text-decoration: none;
+  text-decoration: underline;
+  text-decoration-thickness: var(--rule-hair);
+  text-decoration-color: var(--color-rule);
+  text-underline-offset: 4px;
   color: var(--color-ink-2);
-  border-block-end: var(--rule-hair) solid var(--color-rule);
-  padding-block-end: 1px;
-  transition: color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
+  transition: color var(--dur-micro) var(--ease-out), text-decoration-color var(--dur-micro) var(--ease-out);
 }
-.lang:hover { color: var(--color-accent-deep); border-color: var(--color-accent); }
+.lang:hover { color: var(--color-accent-deep); text-decoration-color: var(--color-accent); }
 
 /* --------------------------------------------------------------- buttons */
 
@@ -196,6 +208,16 @@
   gap: var(--space-md);
   flex-wrap: wrap;
   margin-block-start: var(--space-xl);
+}
+
+/* A link that stands alone — beside a button, or the only thing in its paragraph — is a control,
+ * not a word in a sentence, so it gets a control's height. Links inside running text keep their
+ * line box; that is what WCAG's inline exception is for. */
+.hero__actions .text-link,
+p > .text-link:only-child {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
 }
 
 .hero__meta {
@@ -761,7 +783,12 @@
   margin-block-end: var(--space-sm);
 }
 
-.footer ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2xs); font-size: var(--text-sm); }
+/* The footer is where the phone number and WhatsApp live, so its rows are 44 px. The old 4 px gap
+ * is gone and the height sits in the row instead: two links used to be 21 px apart, which is a
+ * coin toss with a thumb. */
+.footer ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; font-size: var(--text-sm); }
+.footer li { display: flex; }
+.footer li a { display: flex; align-items: center; min-block-size: 44px; }
 .footer a { text-decoration: none; color: var(--color-ink-2); }
 .footer a:hover { color: var(--color-accent-deep); text-decoration: underline; text-underline-offset: 0.18em; }
 .footer address { font-style: normal; font-size: var(--text-sm); color: var(--color-ink-2); line-height: 1.7; }

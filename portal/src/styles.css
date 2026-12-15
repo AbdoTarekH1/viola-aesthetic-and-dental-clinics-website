@@ -166,20 +166,37 @@ button {
 }
 
 .nav a {
+  position: relative;
   text-decoration: none;
   color: var(--ink-2);
-  padding-block: 4px;
-  border-block-end: 1px solid transparent;
+  padding-block: var(--space-sm);
+}
+
+/* The rule under the link is a pseudo-element, not a border: the box is 44 px so a border would
+ * sit 12 px below the word. This keeps it 5 px under, where it was. */
+.nav a::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: calc(var(--space-sm) - 5px);
+  block-size: 1px;
+  background: transparent;
 }
 
 .nav a:hover {
   color: var(--ink);
-  border-block-end-color: var(--rule);
+}
+
+.nav a:hover::after {
+  background: var(--rule);
 }
 
 .nav a.active {
   color: var(--accent-deep);
-  border-block-end-color: var(--accent);
+}
+
+.nav a.active::after {
+  background: var(--accent);
 }
 
 .masthead__actions {
@@ -191,14 +208,19 @@ button {
 .lang {
   background: none;
   border: 0;
-  padding: 6px 2px;
+  padding: 0;
+  min-block-size: 44px;
   font-size: var(--text-sm);
   color: var(--ink-2);
-  border-block-end: 1px solid var(--rule);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 4px;
 }
 
 .lang:hover {
   color: var(--accent-deep);
+  text-decoration-color: var(--accent);
 }
 
 .page {
@@ -309,8 +331,10 @@ button {
   color: var(--on-accent);
 }
 
+/* Small buttons are still targets: 44 px, with the smallness in the horizontal padding and the
+ * type size instead of the height. */
 .btn--small {
-  min-block-size: 36px;
+  min-block-size: 44px;
   padding-inline: var(--space-md);
   font-size: var(--text-xs);
 }
@@ -327,6 +351,15 @@ button {
 .text-link {
   color: var(--accent-deep);
   font-size: var(--text-sm);
+}
+
+/* A link that stands alone — beside a button, or the only thing in its paragraph — is a control,
+ * not a word in a sentence, so it gets a control's height. */
+.mine__foot .text-link,
+.auth__aside a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
 }
 
 /* ------------------------------------------------------------------ forms */
@@ -427,9 +460,15 @@ button {
   border-block-end: 1px solid var(--rule);
 }
 
+/* The sign-in / register switch is a control, so it is 44 px like the nav. The label stays on the
+ * rule it underlines: the height grows above it, so the tab still reads as a tab and the 8 px gap
+ * to the active underline is the one it always had. */
 .tab {
   background: none;
   border: 0;
+  display: inline-flex;
+  align-items: flex-end;
+  min-block-size: 44px;
   padding: 0 0 var(--space-xs);
   margin-block-end: -1px;
   font-size: var(--text-sm);
@@ -545,7 +584,7 @@ button {
 }
 
 .chip {
-  min-block-size: 40px;
+  min-block-size: 44px;
   padding-inline: var(--space-md);
   background: transparent;
   border: 1px solid var(--rule);

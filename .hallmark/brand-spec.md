@@ -133,17 +133,38 @@ No gradient text. No glassmorphism. No emoji as icons. No generic three-card fea
 invented testimonials, logos, ratings or "trusted by" rows. No stock photography. No autoplay
 carousels. No fake dashboard screenshots. Content that is not known is not shown.
 
+## Targets
+
+- Every control is at least 44 px tall: the wordmark, the five nav links, the language switch, every
+  footer row, the sixteen shade chips and every button.
+- The height is padding, not an invisible overlay. At 14 px a link sits in a 20 px line box, so the
+  box you can see is the box you can hit. An overlay would have been free visually and dishonest
+  functionally — and on a stacked list the overlays overlap, which hands half a link's area to its
+  neighbour.
+- The underline under a nav link is a pseudo-element rather than a border, so it stays 6 px under
+  the word when the box around it grows to 44 px. Same rule in the portal.
+- Links inside running text keep their line box. "Open in Google Maps" or the phone number in a
+  sentence is what WCAG's inline exception is for; padding those would wreck the paragraph.
+- The footer's 4 px gap is gone and the height moved into the row: two links used to be 21 px apart,
+  which is a coin toss with a thumb. The cost is real — the footer is ~110 px taller on desktop and
+  ~500 px taller on a phone — and it is paid, because the phone number and WhatsApp are down there.
+- The wordmark keeps its baseline pair; its 44 px comes from 8 px of padding rather than
+  `min-block-size`, which would have dropped the sub-line off the "Viola" baseline.
+- The portal is held to the same floor: the sign-in / register tabs, the sign-out button, the filter
+  chips, the small "Cancel" buttons and the phone link beside "Book" are 44 px. The phone and
+  WhatsApp in the portal's footer are 15 px because they sit in a sentence with `·` between them —
+  the inline exception again.
+
 ## Lint record
 
 `sloplint --render` over the ten marketing pages (EN + AR), final pass:
 
-- **0 FAIL, 0 REFLEX, 6 WARN, 4 NOTE**
+- **0 FAIL, 0 REFLEX, 5 WARN, 4 NOTE**
 - `WARN F1` straight apostrophes ×2 — inside quoted reviews ("…making sure I'm completely
   comfortable…"). The text is the reviewer's; changing it would break the promise the page makes.
-- `WARN 58` word budget at 1440 px: `dental.html` 92, `aesthetic.html` 92, `index.html` 82 words on
-  the densest screen. Those screens are the treatment table meeting the doctor roster (a comparison
-  table of three-to-six-word descriptions, not a paragraph) and the home quote field. 1280×800,
-  1920×1080 and 375 px all pass.
+- `WARN 58` word budget at 1440 px: `dental.html` 92 and `aesthetic.html` 92 words on the densest
+  screen, which is the treatment table meeting the doctor roster (a comparison table of
+  three-to-six-word descriptions, not a paragraph). 1280×800, 1920×1080 and 375 px all pass.
 - `WARN F15` three column gaps (64 / 40 / 24 px) across multi-column sections: section-level,
   component-level and inline metadata are different scales on purpose.
 - `NOTE 58` on both reviews pages: 264 words on a register screen, 1,269 on the page. The register
@@ -151,7 +172,9 @@ carousels. No fake dashboard screenshots. Content that is not known is not shown
   rather than marketing copy. A dated register is meant to be long; that is the page's argument.
 
 Fix made in this pass: the one photograph sits at the foot of the dental catalogue, and its caption
-was cut from 16 words to 12 so the screen it lands on stays at the 92 words already recorded.
+was cut from 16 words to 12 so the screen it lands on stays at the 92 words recorded above. Making
+the wordmark and the standalone text links 44 px targets rewrote the home page's first screen, and
+the word-budget warning that used to fire there at 82 words no longer does.
 
 Earlier fixes, still standing: reviewer badge moved to its own line (one middle dot, as Google shows it);
 `letter-spacing` removed from the numbered gutter; the reviews lede cut from 16 words to 11; the
