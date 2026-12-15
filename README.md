@@ -153,7 +153,10 @@ fresh database, not for production data.
 2. In Vercel, import the repo and set the same environment variables plus `JWT_SECRET` and
    `CRON_SECRET` (any 32+ byte random string). `JWT_ISSUER` defaults to `viola-clinics`.
 3. Deploy. `vercel.json` installs the portal, runs `prisma generate`, builds the portal into
-   `public/app/`, and serves `public/` statically. `api/[...path].js` handles every `/api/*` call.
+   `public/app/`, and serves `public/` statically. Every `/api/*` call lands in the single function
+   `api/[...path].js`. Vercel's router only gives that filename one path segment, so `vercel.json`
+   rewrites deeper paths to it as `/api/__?__p=auth/me` and the entry restores the real URL before
+   Express sees it - delete that rewrite and every nested route 404s.
 4. Run `npx prisma migrate deploy` once against the production database (locally, with the
    production `DATABASE_URL`), then `npm run seed` if you want demo accounts in the deployed demo.
 5. Vercel Cron calls `GET /api/cron/reminders` daily at 12:00 UTC with
@@ -163,6 +166,11 @@ fresh database, not for production data.
 that hour; serverless functions are capped (30 s is configured, 60 s is the Hobby ceiling), and the
 Hobby plan is for non-commercial use. A real clinic deployment needs Pro for frequent reminders and
 a WhatsApp Business Cloud API number. Until then the sweep is a dry run by design.
+
+**Live demo:** `https://viola-aesthetic-and-dental-clinics.vercel.app` - static pages plus the same
+Express app behind one serverless function. Supabase's free tier pauses a project after about a week
+without queries, which takes the API down until it is resumed from the dashboard; a clinic running
+this needs a paid database.
 
 **The share-card URL:** `og:image` and `og:url` are absolute and point at
 `https://viola-aesthetic-and-dental-clinics.vercel.app`, the host the project serves from — checked
