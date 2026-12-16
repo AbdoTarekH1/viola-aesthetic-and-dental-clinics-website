@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { badRequest, conflict, forbidden, notFound, wrap } from '../lib/http.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 import { ACTIVE_STATUSES, availabilityFor, formatAppointment } from '../lib/availability.js';
 import { normalizePhone } from '../lib/phone.js';
 import { localDateString } from '../lib/time.js';
@@ -156,6 +156,173 @@ appointmentsRouter.get(
         reminders: appointment.reminders,
       })),
     });
+  }),
+);
+
+appointmentsRouter.get(
+  '/doctor',
+  requireRole('DOCTOR'),
+  wrap(async (req, res) => {
+    const doctor = await prisma.doctor.findUnique({ where: { userId: req.user.id } });
+    if (!doctor) throw notFound('Doctor profile not found.');
+
+    const appointments = await prisma.appointment.findMany({
+      where: { doctorId: doctor.id },
+      orderBy: { startsAt: 'asc' },
+      include: {
+        patient: { select: { id: true, fullName: true, phone: true } },
+        doctor: { include: { user: { select: { fullName: true } } } },
+        service: true,
+      },
+    });
+
+    res.json({
+      count: appointments.length,
+      appointments: appointments.map((appointment) => ({
+        ...formatAppointment(appointment),
+        patient: appointment.patient,
+      })),
+    });
+  }),
+);
+
+appointmentsRouter.get(
+  '/',
+  requireRole('RECEPTION', 'ADMIN'),
+  wrap(async (req, res) => {
+    const doctorIdParam = req.query.doctorId && req.query.doctorId !== 'ALL' ? String(req.query.doctorId) : null;
+    const doctorId = doctorIdParam ? z.string().uuid().parse(doctorIdParam) : null;
+
+    const statusParam = req.query.status && req.query.status !== 'ALL' ? String(req.query.status) : null;
+    const status = statusParam
+      ? z.enum(['PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED', 'NO_SHOW']).parse(statusParam)
+      : null;
+
+    const appointments = await prisma.appointment.findMany({
+      where: {
+        ...(doctorId ? { doctorId } : {}),
+        ...(status ? { status } : {}),
+      },
+      orderBy: { startsAt: 'asc' },
+      include: {
+        patient: { select: { id: true, fullName: true, phone: true } },
+        doctor: { include: { user: { select: { fullName: true } } } },
+        service: true,
+        reminders: { select: { status: true, scheduledFor: true, sentAt: true } },
+      },
+    });
+
+    res.json({
+      count: appointments.length,
+      appointments: appointments.map((appointment) => ({
+        ...formatAppointment(appointment),
+        patient: appointment.patient,
+      })),
+    });
+  }),
+);
+
+const statusSchema = z.object({
+  status: z.enum(['CONFIRMED', 'COMPLETED', 'CANCELLED', 'NO_SHOW']),
+});
+
+appointmentsRouter.patch(
+  '/:id/status',
+  requireRole('DOCTOR', 'RECEPTION', 'ADMIN'),
+  wrap(async (req, res) => {
+    const { status } = statusSchema.parse(req.body ?? {});
+    const appointment = await prisma.appointment.findUnique({ where: { id: req.params.id } });
+    if (!appointment) throw notFound('Appointment not found.');
+
+    if (req.user.role === 'DOCTOR') {
+      const doctor = await prisma.doctor.findUnique({ where: { userId: req.user.id } });
+      if (!doctor || appointment.doctorId !== doctor.id) throw forbidden();
+      if (!['COMPLETED', 'NO_SHOW'].includes(status)) {
+        throw forbidden('Doctors may only mark assigned visits Completed or No Show.');
+      }
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const result = await tx.appointment.update({
+        where: { id: appointment.id },
+        data: { status },
+        include: {
+          patient: { select: { id: true, fullName: true, phone: true } },
+          doctor: { include: { user: { select: { fullName: true } } } },
+          service: true,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId: req.user.id,
+          action: `appointment.status.${status.toLowerCase()}`,
+          entity: 'Appointment',
+          entityId: result.id,
+        },
+      });
+
+      return result;
+    });
+
+    res.json({ appointment: { ...formatAppointment(updated), patient: updated.patient } });
+  }),
+);
+
+const rescheduleSchema = z.object({ startsAt: z.string().datetime({ offset: true }) });
+
+appointmentsRouter.patch(
+  '/:id/reschedule',
+  requireRole('RECEPTION', 'ADMIN'),
+  wrap(async (req, res) => {
+    const { startsAt: rawStart } = rescheduleSchema.parse(req.body ?? {});
+    const startsAt = new Date(rawStart);
+    if (Number.isNaN(startsAt.getTime()) || startsAt.getTime() <= Date.now()) {
+      throw badRequest('Choose a time in the future.');
+    }
+
+    const appointment = await prisma.appointment.findUnique({ where: { id: req.params.id } });
+    if (!appointment) throw notFound('Appointment not found.');
+
+    const availability = await availabilityFor({
+      doctorId: appointment.doctorId,
+      serviceId: appointment.serviceId,
+      date: localDateString(startsAt),
+      excludeAppointmentId: appointment.id,
+    });
+
+    const slot = availability.slots.find((entry) => new Date(entry.start).getTime() === startsAt.getTime());
+    if (!slot) throw conflict('That slot is no longer available.', 'SLOT_UNAVAILABLE');
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const result = await tx.appointment.update({
+        where: { id: appointment.id },
+        data: { startsAt, endsAt: new Date(slot.end), status: 'CONFIRMED' },
+        include: {
+          patient: { select: { id: true, fullName: true, phone: true } },
+          doctor: { include: { user: { select: { fullName: true } } } },
+          service: true,
+        },
+      });
+
+      await tx.reminder.updateMany({
+        where: { appointmentId: result.id, status: 'PENDING' },
+        data: { scheduledFor: new Date(startsAt.getTime() - REMINDER_LEAD_MS) },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId: req.user.id,
+          action: 'appointment.rescheduled',
+          entity: 'Appointment',
+          entityId: result.id,
+        },
+      });
+
+      return result;
+    });
+
+    res.json({ appointment: { ...formatAppointment(updated), patient: updated.patient } });
   }),
 );
 

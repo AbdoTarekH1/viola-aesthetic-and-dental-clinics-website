@@ -53,8 +53,8 @@ Seeded by `npm run seed`:
 | Role | Email | Password |
 | --- | --- | --- |
 | Patient | `patient@demo.violaclinics.eg` | `ViolaPatient2026!` |
-| Reception | `reception@demo.violaclinics.eg` | `ViolaStaff2026!` |
-| Admin | `admin@demo.violaclinics.eg` | `ViolaStaff2026!` |
+| Reception | `reception@violaclinics.eg` | `ViolaStaff2026!` |
+| Admin | `admin@violaclinics.eg` | `ViolaStaff2026!` |
 
 Reception and admin accounts can log in but their screens are phase 3. The patient account has
 sample appointments; new registrations start empty.
@@ -92,8 +92,11 @@ clinic open hours ∩ doctor's shift − active appointments
 
 ## API
 
-All routes are JSON. Auth is a signed httpOnly cookie (`viola_session`, 7 days, `sameSite=lax`),
-with a `sessionVersion` counter so logout invalidates every issued token.
+All routes are JSON. Auth is a signed httpOnly cookie (`viola_session`, 7 days), with a
+`sessionVersion` counter so logout invalidates every issued token. The cookie is `sameSite=lax`
+by default; when `ALLOWED_ORIGINS` is set in production it becomes `sameSite=none; secure` so a
+cross-origin portal can send it. `ALLOWED_ORIGINS` is a comma-separated allowlist of browser
+origins; leave it empty for the same-origin deployment.
 
 | Method | Route | Auth | Purpose |
 | --- | --- | --- | --- |
@@ -110,6 +113,14 @@ with a `sessionVersion` counter so logout invalidates every issued token.
 | `GET` | `/api/appointments/mine` | patient | Own appointments, newest first |
 | `PATCH` | `/api/appointments/:id/cancel` | owner/staff | Cancel; skips pending reminders |
 | `PATCH` | `/api/appointments/:id/reminder` | owner | Turn the WhatsApp reminder on/off |
+| `GET` | `/api/appointments/doctor` | doctor | Appointments assigned to the signed-in doctor |
+| `GET` | `/api/appointments?doctorId=&status=` | reception/admin | Master clinic calendar (`ALL` for no filter) |
+| `PATCH` | `/api/appointments/:id/status` | doctor/reception/admin | Change status; doctors may only set `COMPLETED` or `NO_SHOW` on their own visits |
+| `PATCH` | `/api/appointments/:id/reschedule` | reception/admin | Move to another open slot; updates pending reminders and audit log |
+| `GET` | `/api/emr/patients` | doctor | Patients with a non-cancelled visit to this doctor |
+| `GET` | `/api/emr/patients/:patientId` | doctor | That patient's clinical records, newest first |
+| `POST` | `/api/emr` | doctor | Create a clinical record; an attached appointment is marked `COMPLETED` |
+| `GET` | `/api/reminders?status=` | reception/admin | Reminder monitor with appointment and patient details |
 | `POST` | `/api/cron/reminders` | `Bearer CRON_SECRET` | Run the reminder sweep now (demo button) |
 | `GET` | `/api/cron/reminders` | `Bearer CRON_SECRET` | Same sweep, for Vercel Cron |
 
