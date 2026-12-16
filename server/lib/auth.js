@@ -32,16 +32,22 @@ export async function readSession(token) {
   }
 }
 
+const crossSiteCookies = isProduction && env.ALLOWED_ORIGINS.length > 0;
+
+const sessionCookieOptions = {
+  httpOnly: true,
+  sameSite: crossSiteCookies ? 'none' : 'lax',
+  secure: isProduction,
+  path: '/',
+};
+
 export function setSessionCookie(res, token) {
   res.cookie(SESSION_COOKIE, token, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: isProduction,
-    path: '/',
+    ...sessionCookieOptions,
     maxAge: SESSION_TTL_SECONDS * 1000,
   });
 }
 
 export function clearSessionCookie(res) {
-  res.clearCookie(SESSION_COOKIE, { path: '/', httpOnly: true, sameSite: 'lax', secure: isProduction });
+  res.clearCookie(SESSION_COOKIE, sessionCookieOptions);
 }

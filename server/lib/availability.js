@@ -10,7 +10,7 @@ export const ACTIVE_STATUSES = ['PENDING', 'CONFIRMED'];
  *   clinic opening hours ∩ doctor's shift − active appointments, stepped by the
  *   duration of the requested service, with a lead time so nobody books "now".
  */
-export async function availabilityFor({ doctorId, serviceId, date, now = new Date() }) {
+export async function availabilityFor({ doctorId, serviceId, date, now = new Date(), excludeAppointmentId = null }) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? '')) {
     throw badRequest('Date must be in YYYY-MM-DD format.');
   }
@@ -41,6 +41,7 @@ export async function availabilityFor({ doctorId, serviceId, date, now = new Dat
       status: { in: ACTIVE_STATUSES },
       startsAt: { lt: dayEnd },
       endsAt: { gt: dayStart },
+      ...(excludeAppointmentId ? { id: { not: excludeAppointmentId } } : {}),
     },
     select: { startsAt: true, endsAt: true },
   });

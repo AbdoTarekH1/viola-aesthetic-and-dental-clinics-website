@@ -13,6 +13,10 @@ export const env = {
   CRON_SECRET: process.env.CRON_SECRET || '',
   NODE_ENV: process.env.NODE_ENV || 'development',
   PORT: Number(process.env.PORT || 3000),
+  ALLOWED_ORIGINS: (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean),
 };
 
 export const isProduction = env.NODE_ENV === 'production';
