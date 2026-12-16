@@ -6,12 +6,10 @@ export class ApiError extends Error {
   }
 }
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
-
 async function request(path, { method = 'GET', body, signal } = {}) {
-  const response = await fetch(`${API_BASE}/api${path}`, {
+  const response = await fetch(`/api${path}`, {
     method,
-    credentials: API_BASE ? 'include' : 'same-origin',
+    credentials: 'same-origin',
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,
     signal,
