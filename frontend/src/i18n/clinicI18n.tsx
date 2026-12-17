@@ -249,6 +249,21 @@ const GALLERY_AR: Record<
     category: 'تقويم الأسنان',
     caption: 'من منشورات العيادة على إنستغرام.',
   },
+  'gal-dental-care': {
+    title: 'رعاية الأسنان',
+    category: 'رعاية الأسنان',
+    caption: 'من منشورات العيادة على إنستغرام.',
+  },
+  'gal-before-after': {
+    title: 'قبل وبعد',
+    category: 'تجميل الوجه',
+    caption: 'صورة قبل وبعد من منشورات العيادة.',
+  },
+  'gal-skin-assessment': {
+    title: 'تقييم البشرة',
+    category: 'الليزر والتجميل',
+    caption: 'من منشورات العيادة على إنستغرام.',
+  },
 };
 
 export function getGalleryText(
