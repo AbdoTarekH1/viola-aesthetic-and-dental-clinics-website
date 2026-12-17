@@ -1,16 +1,15 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "npm install && npm --prefix portal install",
-  "buildCommand": "npx prisma generate && npm run build:portal",
-  "outputDirectory": "public",
+  "installCommand": "npm install && npm --prefix frontend install",
+  "buildCommand": "npx prisma generate && npm run build:web",
+  "outputDirectory": "frontend/dist",
   "functions": {
     "api/[...path].js": {
       "maxDuration": 30
     }
   },
   "rewrites": [
-    { "source": "/app/(.*)", "destination": "/app/index.html" },
     { "source": "/api/:path*", "destination": "/api/__?__p=:path*" }
   ],
   "crons": [{ "path": "/api/cron/reminders", "schedule": "0 12 * * *" }]

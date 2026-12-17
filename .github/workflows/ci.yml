@@ -24,18 +24,18 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Install
+      - name: Install API dependencies
         run: npm ci
 
-      - name: Install the portal
-        run: npm ci --prefix portal
+      - name: Install frontend dependencies
+        run: npm ci --prefix frontend
 
       - name: Validate the schema
         run: npx prisma validate
 
-      - name: Build the portal
+      - name: Build the frontend
         run: npm run build
 
-# The test suite is not run here on purpose: it talks to a real Postgres instance
-# (tests/appointments.test.js books, cancels and sweeps appointments), and that database lives in
-# the project's Supabase account, not in the runner. Run `npm test` locally against it instead.
+# The test suite is not run here on purpose: the integration tests talk to a real Postgres
+# instance (tests/appointments.test.js books, cancels and sweeps appointments), and that
+# database lives in the project's Supabase account, not in the runner. Run `npm test` locally.

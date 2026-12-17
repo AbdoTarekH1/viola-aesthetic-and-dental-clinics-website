@@ -17,6 +17,7 @@ import { remindersRouter } from './routes/reminders.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
+const frontendDist = path.join(root, 'frontend', 'dist');
 
 export const app = express();
 
@@ -41,8 +42,8 @@ app.use(
       useDefaults: true,
       directives: {
         'script-src': ["'self'"],
-        'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-        'font-src': ["'self'", 'https://fonts.gstatic.com', 'data:'],
+        'style-src': ["'self'", "'unsafe-inline'"],
+        'font-src': ["'self'", 'data:'],
         'img-src': ["'self'", 'data:', 'https:'],
         'frame-src': ['https://www.google.com', 'https://maps.google.com'],
         'connect-src': ["'self'"],
@@ -87,8 +88,7 @@ app.use('/api/cron', cronRouter);
 app.use('/api', notFoundHandler);
 
 app.use(
-  express.static(path.join(root, 'public'), {
-    extensions: ['html'],
+  express.static(frontendDist, {
     maxAge: isProduction ? '1h' : 0,
     setHeaders(res, filePath) {
       if (filePath.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
@@ -96,12 +96,13 @@ app.use(
   }),
 );
 
-// Client-side routing for the React portals bundle.
-app.get('/app/*', (_req, res, next) => {
-  res.sendFile(path.join(root, 'public', 'app', 'index.html'), (error) => (error ? next() : undefined));
+// SPA fallback for non-API GET requests.
+app.get('*', (req, res, next) => {
+  if (req.path.startsWith('/api')) return next();
+  res.sendFile(path.join(frontendDist, 'index.html'), (error) =>
+    error ? next() : undefined,
+  );
 });
-
-app.get('/', (_req, res) => res.sendFile(path.join(root, 'public', 'index.html')));
 
 app.use(notFoundHandler);
 app.use(errorHandler);
