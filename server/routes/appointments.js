@@ -64,7 +64,11 @@ appointmentsRouter.post(
     }
 
     const phone = normalizePhone(data.contactPhone);
-    if (!phone) throw badRequest('Enter a valid Egyptian mobile number, for example 011 152 999 25.');
+    if (!phone) {
+      throw badRequest(
+        'Enter a valid Egyptian mobile number, for example 011 3382 9940 or +201133829940.',
+      );
+    }
     if (data.reminderConsent && !phone) {
       throw badRequest('A valid phone number is required for WhatsApp reminders.');
     }

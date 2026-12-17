@@ -1,5 +1,8 @@
-public/.hallmark
 tests
-scripts
 docs
 .hallmark
+scripts
+data
+frontend/dist
+frontend/node_modules
+*.docx
