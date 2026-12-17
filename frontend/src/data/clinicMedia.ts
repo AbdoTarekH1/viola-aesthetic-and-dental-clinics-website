@@ -1,9 +1,13 @@
 import alignerImg from '../assets/images/aligner.webp';
 import beautyUpgradeImg from '../assets/images/beauty-upgrade.webp';
+import beforeAfterImg from '../assets/images/before-after.webp';
 import confidentSmileImg from '../assets/images/confident-smile.webp';
+import dentalExpertiseImg from '../assets/images/dental-expertise.webp';
 import dentalImplantsImg from '../assets/images/dental-implants.webp';
 import latteStainsImg from '../assets/images/img1.webp';
 import lipsBotoxImg from '../assets/images/lips-botox.webp';
+import littleTeethImg from '../assets/images/little-teeth.webp';
+import skinAssessmentImg from '../assets/images/skin-assessment.webp';
 import skinFixImg from '../assets/images/skin-fix.webp';
 import skinAntiAgingImg from '../assets/images/skin-fixing-remove-agging.webp';
 import smileHealthImg from '../assets/images/smile-health.webp';
@@ -30,12 +34,12 @@ export const SERVICE_IMAGES: Record<string, string> = {
   'check-up': familyDentistImg,
   'scaling-polish': confidentSmileImg,
   'gum-treatment': smileHealthImg,
-  kids: smileHealthImg,
+  kids: littleTeethImg,
   implants: dentalImplantsImg,
   'ortho-assessment': healthySmileTipsImg,
   'clear-aligners': alignerImg,
   'braces-adjustment': healthySmileTipsImg,
-  'skin-assessment': skinFixImg,
+  'skin-assessment': skinAssessmentImg,
   'chemical-peel': skinAntiAgingImg,
   'fractional-laser': skinAntiAgingImg,
   'skin-booster': beautyUpgradeImg,
@@ -105,5 +109,29 @@ export const CLINIC_GALLERY_ITEMS = [
     caption: "From the clinic's own Instagram posts.",
     image: alignerImg,
     fit: 'contain' as const,
+  },
+  {
+    id: 'gal-dental-care',
+    title: 'Dental Care',
+    category: 'Dental Care',
+    caption: "From the clinic's own Instagram posts.",
+    image: dentalExpertiseImg,
+    fit: 'cover' as const,
+  },
+  {
+    id: 'gal-before-after',
+    title: 'Before & After',
+    category: 'Facial Aesthetics',
+    caption: "Before-and-after image from the clinic's own posts.",
+    image: beforeAfterImg,
+    fit: 'cover' as const,
+  },
+  {
+    id: 'gal-skin-assessment',
+    title: 'Skin Assessment',
+    category: 'Laser & Aesthetics',
+    caption: "From the clinic's own Instagram posts.",
+    image: skinAssessmentImg,
+    fit: 'cover' as const,
   },
 ];
