@@ -3,7 +3,6 @@
 A bilingual (English and Arabic) clinic website and management platform for Viola Aesthetic & Dental Clinics in First Settlement 9, New Cairo. The project combines a public treatment catalogue and appointment-booking experience with role-based workspaces for patients, doctors, reception staff, and administrators.
 
 **Live application:** https://viola-aesthetic-and-dental-clinics.vercel.app/
-
 **Repository:** https://github.com/AbdoTarekH1/viola-dental-branding-website
 
 > This is a demonstration project. Seeded schedules, treatment durations, demo accounts, and sample clinical data are for testing. Do not use the demo deployment or demo credentials for real patient information.
