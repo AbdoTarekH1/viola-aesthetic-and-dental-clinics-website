@@ -48,14 +48,14 @@ export function Footer({ clinicHoursLabel, onNavigatePage }: FooterProps) {
         <div className="flex flex-wrap items-center gap-6 text-xs font-medium text-[#5B5268]">
           <button
             type="button"
-            onClick={() => onNavigatePage('public', 'treatments')}
+            onClick={() => onNavigatePage('treatments')}
             className="hover:text-[#4C2A6A] cursor-pointer"
           >
             {t.treatments}
           </button>
           <button
             type="button"
-            onClick={() => onNavigatePage('public', 'specialists')}
+            onClick={() => onNavigatePage('doctors')}
             className="hover:text-[#4C2A6A] cursor-pointer"
           >
             {t.specialists}

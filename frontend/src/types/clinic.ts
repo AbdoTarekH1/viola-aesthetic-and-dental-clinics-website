@@ -96,6 +96,10 @@ export interface AppointmentRecord {
   endTime: string;   // HH:MM
   reminderConsent: boolean;
   contactPhone: string | null;
+  patientName?: string | null;
+  followUpDate?: string | null;
+  followUpNotes?: string | null;
+  followUpReminderConsent?: boolean;
   patient?: {
     id: string;
     fullName: string;
@@ -118,6 +122,17 @@ export interface AppointmentRecord {
   reminders?: AppointmentReminderSummary[];
 }
 
+export interface PatientFollowUpRecord {
+  id: string;
+  appointmentId?: string | null;
+  title: string;
+  recommendedDate: string; // YYYY-MM-DD
+  notes: string | null;
+  doctorName?: string | null;
+  reminderEnabled: boolean;
+  status: 'UPCOMING' | 'COMPLETED' | 'CANCELLED';
+}
+
 export interface AuthorizedEmrPatient {
   id: string;
   fullName: string;
@@ -134,6 +149,7 @@ export interface ClinicalRecordEntry {
   procedure: string;
   plan: string | null;
   aftercare: string | null;
+  followUpDate?: string | null;
   recordedAt: string;
   doctor?: {
     id: string;
@@ -156,12 +172,27 @@ export interface StaffReminderRecord {
   appointment?: {
     id: string;
     reference: string;
-    startsAt: string;
     status: AppointmentStatus;
+    localDate?: string;
+    localTime?: string;
+    startsAt?: string;
     contactPhone: string | null;
+    patientName?: string | null;
     patient?: {
-      id: string;
       fullName: string;
+      phone: string | null;
+    };
+    doctorName?: string | null;
+    doctor?: {
+      user?: {
+        fullName: string;
+      };
+    };
+    serviceNameEn?: string | null;
+    serviceNameAr?: string | null;
+    service?: {
+      nameEn: string;
+      nameAr: string;
     };
   };
 }

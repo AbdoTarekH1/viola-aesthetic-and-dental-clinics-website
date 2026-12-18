@@ -8,6 +8,7 @@ import {
   Loader2,
   Lock,
   LogOut,
+  MessageSquare,
   RefreshCw,
   Search,
   Shield,
@@ -40,6 +41,7 @@ import type {
   UserAccount,
 } from '../types/clinic';
 import {
+  buildWhatsAppBookingUrl,
   canRoleAccessEmr,
   formatTimeDisplay,
   getDayOfWeekFromIsoDate,
@@ -128,6 +130,11 @@ export function ClinicPortal({
   const [statusFeedback, setStatusFeedback] = useState<string>('');
   const [errorFeedback, setErrorFeedback] = useState<string>('');
 
+  // Patient portal view tabs
+  const [patientTab, setPatientTab] = useState<'appointments' | 'details_history'>(
+    'appointments',
+  );
+
   // Doctor state (schedule + EMR)
   const [doctorTab, setDoctorTab] = useState<'schedule' | 'emr'>('schedule');
   const [doctorAppointments, setDoctorAppointments] = useState<AppointmentRecord[]>([]);
@@ -177,6 +184,25 @@ export function ClinicPortal({
   const sortedPatientAppointments = useMemo(
     () => sortAppointmentsChronologically(appointments),
     [appointments],
+  );
+
+  const activePatientAppointments = useMemo(
+    () =>
+      sortedPatientAppointments.filter(
+        (a) => a.status === 'PENDING' || a.status === 'CONFIRMED',
+      ),
+    [sortedPatientAppointments],
+  );
+
+  const patientVisitHistory = useMemo(
+    () =>
+      sortedPatientAppointments.filter(
+        (a) =>
+          a.status === 'COMPLETED' ||
+          a.status === 'CANCELLED' ||
+          a.status === 'NO_SHOW',
+      ),
+    [sortedPatientAppointments],
   );
 
   const sortedDoctorAppointments = useMemo(
@@ -695,37 +721,54 @@ export function ClinicPortal({
     );
   }
 
-  // Cookie-authenticated Sign In / Register screen
+  // Cookie-authenticated Sign In / Register screen (explicitly optional for patients)
   if (!activeUser) {
     return (
-      <section className="py-14 lg:py-20 bg-[#FCFBFE] min-h-[78vh]">
-        <div className="mx-auto max-w-[1040px] px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-          <div className="lg:col-span-6 space-y-5">
-            <p className="text-sm font-medium text-[#5D3780]">
-              {isAr ? 'منصة إدارة عيادات فيولا' : 'Viola Clinics Portal'}
+      <section className="py-10 lg:py-16 bg-[#FCFBFE] min-h-[75vh]">
+        <div className="mx-auto max-w-[1040px] px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <div className="lg:col-span-6 space-y-4">
+            <p className="text-xs sm:text-sm font-medium text-[#5D3780]">
+              {isAr ? 'حساب المريض اختياري بالكامل' : 'Optional Patient Account'}
             </p>
-            <h1 className="font-display text-4xl font-semibold tracking-tight text-[#1E142A]">
-              {isAr ? 'تسجيل الدخول إلى بوابة العيادة.' : 'Sign in to the Clinic Portal.'}
+            <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#1E142A]">
+              {isAr ? 'بوابة المرضى والعيادة.' : 'Patient & Clinic Portal.'}
             </h1>
-            <p className="text-base leading-relaxed text-[#4D4559]">
+            <p className="text-sm sm:text-base leading-relaxed text-[#4D4559]">
               {isAr
-                ? 'سجّل الدخول بحسابك المسجل للوصول إلى مواعيدك وتفضيلات تذكير واتساب، أو مساحة عمل الطبيب أو الاستقبال وفق صلاحيات الخادم.'
-                : 'Sign in with your registered account using signed httpOnly session cookies to manage appointments, reminder consent, or role-restricted staff workspaces.'}
+                ? 'الحجز عبر الهاتف وواتساب متاح دون إنشاء حساب. الحساب اختياري لإدارة بياناتك الشخصية وحجوزاتك وتفضيلات التذكير.'
+                : 'Phone and WhatsApp booking works without an account. An optional portal account lets you review your saved details, appointments, and reminder preferences.'}
             </p>
 
-            <div className="rounded-xl border border-[#E3DBE9] bg-white p-5 space-y-3 text-xs text-[#5B5268]">
-              <div className="flex items-start gap-2.5">
-                <Lock className="h-4 w-4 text-[#4C2A6A] shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-semibold text-[#1E142A]">
-                    {isAr ? 'عزل الصلاحيات عبر الخادم' : 'Server-Enforced Role Boundaries'}
-                  </span>
-                  <p className="mt-1 leading-relaxed">
-                    {isAr
-                      ? 'تُحدد صلاحيات المريض والطبيب والاستقبال والإدارة من قاعدة البيانات مباشرة عبر الجلسة المشفرة.'
-                      : 'Patient, Doctor, Reception, and Admin permissions are verified on the clinic server using secure httpOnly session cookies.'}
-                  </p>
-                </div>
+            <div className="rounded-xl border border-[#E3DBE9] bg-white p-4 sm:p-5 space-y-2.5 text-xs text-[#5B5268]">
+              <div className="font-semibold text-[#1E142A] text-sm">
+                {isAr ? 'ماذا يتيح لك الحساب الاختياري؟' : 'What your optional portal account stores'}
+              </div>
+              <ul className="space-y-1.5 list-disc list-inside leading-relaxed">
+                <li>
+                  {isAr
+                    ? 'بياناتك الشخصية ورقم التواصل المحفوظ'
+                    : 'Personal profile details and saved contact number'}
+                </li>
+                <li>
+                  {isAr
+                    ? 'سجل الحجوزات القادمة والسابقة'
+                    : 'Current and past appointment records'}
+                </li>
+                <li>
+                  {isAr
+                    ? 'تفضيل تذكير الزيارة'
+                    : 'Visit reminder preference'}
+                </li>
+              </ul>
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={onGoToBooking}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#D7CEE2] bg-[#FCFBFE] px-3.5 py-2 text-xs font-semibold text-[#4C2A6A] hover:bg-[#F3EEF8] transition-colors cursor-pointer"
+                >
+                  <MessageSquare className="h-3.5 w-3.5" />
+                  {isAr ? 'احجز بدون حساب عبر واتساب' : 'Book via Phone & WhatsApp without an Account'}
+                </button>
               </div>
             </div>
           </div>
@@ -1006,209 +1049,363 @@ export function ClinicPortal({
 
         {/* ================= PATIENT VIEW ================= */}
         {activeUser.role === 'PATIENT' && (
-          <div className="mt-6 space-y-6">
-            <div className="rounded-xl border border-[#E3DBE9] bg-white p-6">
-              <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#EFEAF5]">
-                <div>
-                  <h2 className="font-sans text-xl font-semibold text-[#1E142A]">
-                    {isAr ? 'مواعيدي' : 'My Appointments'}
-                  </h2>
-                  <p className="text-sm text-[#5B5268]">
-                    {isAr
-                      ? 'راجع زياراتك القادمة، أو عدّل تفضيل تذكير الزيارة، أو ألغِ الحجز.'
-                      : 'Review upcoming visits, update your visit reminder preference, or cancel bookings.'}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    disabled={appointmentsLoading}
-                    onClick={onRefreshAppointments}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#D7CEE2] bg-white px-3.5 py-2 text-xs font-medium text-[#4D4559] hover:bg-[#F8F5FB] disabled:opacity-60 cursor-pointer"
-                  >
-                    <RefreshCw
-                      className={`h-3.5 w-3.5 ${appointmentsLoading ? 'animate-spin' : ''}`}
-                    />
-                    {isAr ? 'تحديث' : 'Refresh'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onGoToBooking}
-                    className="rounded-lg bg-[#4C2A6A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3B1F54] cursor-pointer whitespace-nowrap"
-                  >
-                    {isAr ? 'حجز زيارة أخرى' : 'Book Another Visit'}
-                  </button>
-                </div>
+          <div className="mt-6 space-y-5">
+            {/* Patient Workspace Sub-Tabs */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap sm:inline-flex w-full sm:w-auto rounded-lg border border-[#E2DAE9] bg-white p-1 gap-1">
+                <button
+                  type="button"
+                  onClick={() => setPatientTab('appointments')}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    patientTab === 'appointments'
+                      ? 'bg-[#4C2A6A] text-white'
+                      : 'text-[#4D4559] hover:bg-[#F8F5FB]'
+                  }`}
+                >
+                  <CalendarClock className="h-3.5 w-3.5 shrink-0" />
+                  <span>{isAr ? 'الحجوزات والتذكيرات' : 'Reservations & Reminders'}</span>
+                  <span className="text-[11px] opacity-80 tabular-nums">
+                    ({activePatientAppointments.length})
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPatientTab('details_history')}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    patientTab === 'details_history'
+                      ? 'bg-[#4C2A6A] text-white'
+                      : 'text-[#4D4559] hover:bg-[#F8F5FB]'
+                  }`}
+                >
+                  <ClipboardList className="h-3.5 w-3.5 shrink-0" />
+                  <span>{isAr ? 'بياناتي وسجل الزيارات' : 'Details & Visit History'}</span>
+                  <span className="text-[11px] opacity-80 tabular-nums">
+                    ({patientVisitHistory.length})
+                  </span>
+                </button>
               </div>
 
-              {appointmentsLoading ? (
-                <div className="py-12 flex items-center justify-center gap-3 text-sm text-[#5B5268]">
-                  <Loader2 className="h-4 w-4 animate-spin text-[#4C2A6A]" />
-                  <span>
-                    {isAr ? 'جاري تحميل مواعيدك من الخادم...' : 'Loading your appointments...'}
-                  </span>
-                </div>
-              ) : appointmentsError ? (
-                <div
-                  role="alert"
-                  className="mt-4 rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-5 flex flex-wrap items-center justify-between gap-3 text-sm text-[#991B1B]"
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={appointmentsLoading}
+                  onClick={() => {
+                    onRefreshAppointments();
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#D7CEE2] bg-white px-3 py-2 text-xs font-medium text-[#4D4559] hover:bg-[#F8F5FB] disabled:opacity-60 cursor-pointer"
                 >
-                  <span className="inline-flex items-center gap-2">
-                    <AlertCircle className="h-4 w-4 shrink-0" />
-                    {translateServiceError(appointmentsError, lang)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={onRefreshAppointments}
-                    className="rounded border border-[#FCA5A5] bg-white px-3 py-1.5 text-xs font-semibold hover:bg-[#FEF2F2] cursor-pointer"
-                  >
-                    {isAr ? 'إعادة المحاولة' : 'Retry'}
-                  </button>
-                </div>
-              ) : sortedPatientAppointments.length === 0 ? (
-                <div className="py-12 text-center">
-                  <p className="text-sm font-medium text-[#1E142A]">
-                    {isAr ? 'لا توجد مواعيد مجدولة بعد.' : 'No appointments scheduled yet.'}
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${
+                      appointmentsLoading ? 'animate-spin' : ''
+                    }`}
+                  />
+                  {isAr ? 'تحديث' : 'Refresh'}
+                </button>
+                <button
+                  type="button"
+                  onClick={onGoToBooking}
+                  className="rounded-lg bg-[#4C2A6A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#3B1F54] cursor-pointer whitespace-nowrap"
+                >
+                  {isAr ? 'حجز زيارة جديدة' : 'New Booking'}
+                </button>
+              </div>
+            </div>
+
+            {patientTab === 'appointments' ? (
+              <div className="rounded-xl border border-[#E3DBE9] bg-white p-5 sm:p-6">
+                <div className="pb-4 border-b border-[#EFEAF5]">
+                  <h2 className="font-sans text-lg sm:text-xl font-semibold text-[#1E142A]">
+                    {isAr ? 'مواعيدي' : 'My Appointments'}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[#5B5268] mt-0.5">
+                    {isAr
+                      ? 'راجع زياراتك القادمة، أو أرسل تفاصيل الحجز عبر واتساب، أو عدّل تفضيل تذكير الزيارة.'
+                      : 'Review upcoming visits, share booking details on WhatsApp, or update your visit reminder preference.'}
                   </p>
-                  <button
-                    type="button"
-                    onClick={onGoToBooking}
-                    className="mt-3 rounded-lg bg-[#4C2A6A] px-4 py-2 text-xs font-medium text-white cursor-pointer"
-                  >
-                    {isAr ? 'حجز أول زيارة' : 'Schedule First Visit'}
-                  </button>
                 </div>
-              ) : (
-                <div className="mt-4 divide-y divide-[#EFEAF5]">
-                  {sortedPatientAppointments.map((apt) => {
-                    const fallbackService = services.find((s) => s.id === apt.service?.id);
-                    const fallbackDoctor = doctors.find((d) => d.id === apt.doctor?.id);
-                    const serviceName = apt.service
-                      ? isAr
-                        ? apt.service.nameAr || apt.service.nameEn
-                        : apt.service.nameEn
-                      : fallbackService
-                        ? getServiceText(fallbackService, lang).name
-                        : '';
-                    const doctorName = apt.doctor?.name
-                      ? localizePersonName(apt.doctor.name, lang)
-                      : fallbackDoctor
-                        ? getDoctorText(fallbackDoctor, lang).name
-                        : '';
-                    const latestReminder = apt.reminders?.[0];
-                    const canModify =
-                      apt.status === 'PENDING' || apt.status === 'CONFIRMED';
-                    const isBusy = busyAppointmentId === apt.id;
 
-                    return (
-                      <div
-                        key={apt.id}
-                        className="py-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
-                      >
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2.5 text-xs">
-                            <span
-                              dir="ltr"
-                              className="font-mono font-semibold text-[#4C2A6A] tabular-nums"
-                            >
-                              {apt.reference}
-                            </span>
-                            <span
-                              className={`inline-flex items-center rounded border px-2 py-0.5 text-[11px] font-medium ${STATUS_BADGE_CLASSES[apt.status]}`}
-                            >
-                              {getAppointmentStatusText(apt.status, lang)}
-                            </span>
-                            <span
-                              className={`${
-                                isAr ? 'font-sans' : 'font-mono'
-                              } text-[#5B5268] tabular-nums`}
-                            >
-                              <span dir="ltr" className="font-mono">
-                                {apt.localDate}
-                              </span>{' '}
-                              · {formatTimeDisplay(apt.localTime, lang)} –{' '}
-                              {formatTimeDisplay(apt.endTime, lang)}
-                            </span>
-                          </div>
+                {appointmentsLoading ? (
+                  <div className="py-10 flex items-center justify-center gap-3 text-sm text-[#5B5268]">
+                    <Loader2 className="h-4 w-4 animate-spin text-[#4C2A6A]" />
+                    <span>
+                      {isAr ? 'جاري تحميل مواعيدك...' : 'Loading your reservations...'}
+                    </span>
+                  </div>
+                ) : appointmentsError ? (
+                  <div
+                    role="alert"
+                    className="mt-4 rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-4 flex flex-wrap items-center justify-between gap-3 text-sm text-[#991B1B]"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <AlertCircle className="h-4 w-4 shrink-0" />
+                      {translateServiceError(appointmentsError, lang)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onRefreshAppointments}
+                      className="rounded border border-[#FCA5A5] bg-white px-3 py-1.5 text-xs font-semibold hover:bg-[#FEF2F2] cursor-pointer"
+                    >
+                      {isAr ? 'إعادة المحاولة' : 'Retry'}
+                    </button>
+                  </div>
+                ) : sortedPatientAppointments.length === 0 ? (
+                  <div className="py-10 text-center">
+                    <p className="text-sm font-medium text-[#1E142A]">
+                      {isAr ? 'لا توجد حجوزات مسجلة في حسابك بعد.' : 'No reservations recorded on this account yet.'}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={onGoToBooking}
+                      className="mt-3 rounded-lg bg-[#4C2A6A] px-4 py-2 text-xs font-medium text-white cursor-pointer"
+                    >
+                      {isAr ? 'احجز عبر واتساب الآن' : 'Book a Visit Now'}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mt-3 divide-y divide-[#EFEAF5]">
+                    {sortedPatientAppointments.map((apt) => {
+                      const fallbackService = services.find((s) => s.id === apt.service?.id);
+                      const fallbackDoctor = doctors.find((d) => d.id === apt.doctor?.id);
+                      const serviceName = apt.service
+                        ? isAr
+                          ? apt.service.nameAr || apt.service.nameEn
+                          : apt.service.nameEn
+                        : fallbackService
+                          ? getServiceText(fallbackService, lang).name
+                          : '';
+                      const doctorName = apt.doctor?.name
+                        ? localizePersonName(apt.doctor.name, lang)
+                        : fallbackDoctor
+                          ? getDoctorText(fallbackDoctor, lang).name
+                          : '';
+                      const latestReminder = apt.reminders?.[0];
+                      const canModify =
+                        apt.status === 'PENDING' || apt.status === 'CONFIRMED';
+                      const isBusy = busyAppointmentId === apt.id;
+                      const waUrl = buildWhatsAppBookingUrl({
+                        clinicWhatsappPhone: CLINIC_INFO.whatsappNumber,
+                        lang,
+                        patientName: activeUser.fullName,
+                        patientPhone: apt.contactPhone ?? activeUser.phone ?? '',
+                        serviceName,
+                        doctorName,
+                        date: apt.localDate,
+                        timeLabel: formatTimeDisplay(apt.localTime, lang),
+                        reference: apt.reference,
+                        reminderConsent: apt.reminderConsent,
+                      });
 
-                          <div className="text-base font-semibold text-[#1E142A]">
-                            {serviceName}
-                          </div>
-
-                          <div className="text-xs text-[#6B617A] flex flex-wrap items-center gap-2">
-                            {doctorName && (
-                              <span>
-                                {isAr ? 'مع ' : 'With '}
-                                {doctorName}
+                      return (
+                        <div
+                          key={apt.id}
+                          className="py-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                        >
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                              <span
+                                dir="ltr"
+                                className="font-mono font-semibold text-[#4C2A6A] tabular-nums"
+                              >
+                                {apt.reference}
                               </span>
-                            )}
-                            <span aria-hidden="true">·</span>
-                            <span>
-                              {isAr ? 'تذكير الزيارة: ' : 'Visit Reminder: '}
-                              <span className="font-medium text-[#1E142A]">
-                                {latestReminder
-                                  ? getReminderStatusText(latestReminder.status, lang)
-                                  : apt.reminderConsent
-                                    ? isAr
-                                      ? 'مجدول (قبل 24 ساعة)'
-                                      : 'Scheduled (24h prior)'
-                                    : isAr
-                                      ? 'متوقف'
-                                      : 'Opted Out'}
+                              <span
+                                className={`inline-flex items-center rounded border px-2 py-0.5 text-[11px] font-medium ${STATUS_BADGE_CLASSES[apt.status]}`}
+                              >
+                                {getAppointmentStatusText(apt.status, lang)}
                               </span>
-                            </span>
-                            {apt.contactPhone && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span dir="ltr" className="font-mono tabular-nums">
-                                  {maskPhoneForPrivacy(apt.contactPhone)}
+                              <span
+                                className={`${
+                                  isAr ? 'font-sans' : 'font-mono'
+                                } text-[#5B5268] tabular-nums`}
+                              >
+                                <span dir="ltr" className="font-mono">
+                                  {apt.localDate}
+                                </span>{' '}
+                                · {formatTimeDisplay(apt.localTime, lang)} –{' '}
+                                {formatTimeDisplay(apt.endTime, lang)}
+                              </span>
+                            </div>
+
+                            <div className="text-base font-semibold text-[#1E142A]">
+                              {serviceName}
+                            </div>
+
+                            <div className="text-xs text-[#6B617A] flex flex-wrap items-center gap-2">
+                              {doctorName && (
+                                <span>
+                                  {isAr ? 'مع ' : 'With '}
+                                  {doctorName}
                                 </span>
+                              )}
+                              <span aria-hidden="true">·</span>
+                              <span>
+                                {isAr ? 'تذكير الزيارة: ' : 'Visit Reminder: '}
+                                <span className="font-medium text-[#1E142A]">
+                                  {latestReminder
+                                    ? getReminderStatusText(latestReminder.status, lang)
+                                    : apt.reminderConsent
+                                      ? isAr
+                                        ? 'مجدول (قبل 24 ساعة)'
+                                        : 'Scheduled (24h prior)'
+                                      : isAr
+                                        ? 'متوقف'
+                                        : 'Paused'}
+                                </span>
+                              </span>
+                              {apt.contactPhone && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span dir="ltr" className="font-mono tabular-nums">
+                                    {maskPhoneForPrivacy(apt.contactPhone)}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <a
+                              href={waUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-1.5 text-xs font-medium text-[#166534] hover:bg-[#DCFCE7] whitespace-nowrap"
+                            >
+                              <MessageSquare className="h-3.5 w-3.5" />
+                              {isAr ? 'واتساب' : 'WhatsApp'}
+                            </a>
+
+                            {canModify && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleToggleReminder(apt)}
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#D7CEE2] bg-white px-3 py-1.5 text-xs font-medium text-[#28143A] hover:bg-[#F8F5FB] disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                                >
+                                  {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+                                  {apt.reminderConsent
+                                    ? isAr
+                                      ? 'إيقاف التذكير'
+                                      : 'Mute Reminder'
+                                    : isAr
+                                      ? 'تفعيل التذكير'
+                                      : 'Enable Reminder'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleCancelAppointment(apt)}
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-1.5 text-xs font-medium text-[#991B1B] hover:bg-[#FEE2E2] disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                                >
+                                  {isAr ? 'إلغاء' : 'Cancel'}
+                                </button>
                               </>
                             )}
                           </div>
                         </div>
-
-                        {canModify && (
-                          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => void handleToggleReminder(apt)}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-[#D7CEE2] bg-white px-3 py-1.5 text-xs font-medium text-[#28143A] hover:bg-[#F8F5FB] disabled:opacity-60 cursor-pointer whitespace-nowrap"
-                            >
-                              {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
-                              {apt.reminderConsent
-                                ? isAr
-                                  ? 'إيقاف التذكير'
-                                  : 'Mute Reminders'
-                                : isAr
-                                  ? 'تفعيل التذكير'
-                                  : 'Enable Reminders'}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => void handleCancelAppointment(apt)}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-1.5 text-xs font-medium text-[#991B1B] hover:bg-[#FEE2E2] disabled:opacity-60 cursor-pointer whitespace-nowrap"
-                            >
-                              {isAr ? 'إلغاء الزيارة' : 'Cancel Visit'}
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-5">
+                {/* 1. Patient Personal Details */}
+                <div className="rounded-xl border border-[#E3DBE9] bg-white p-5 sm:p-6">
+                  <h2 className="font-sans text-lg font-semibold text-[#1E142A] pb-3 border-b border-[#EFEAF5]">
+                    {isAr ? 'البيانات الشخصية' : 'Patient Personal Details'}
+                  </h2>
+                  <dl className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
+                    <div>
+                      <dt className="text-xs text-[#6B617A]">{isAr ? 'الاسم الكامل' : 'Full Name'}</dt>
+                      <dd className="mt-1 font-medium text-[#1E142A]">
+                        {localizePersonName(activeUser.fullName, lang)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-[#6B617A]">{isAr ? 'رقم الموبايل' : 'Mobile Number'}</dt>
+                      <dd dir="ltr" className="mt-1 font-mono text-[#1E142A] tabular-nums w-fit">
+                        {activeUser.phone || (isAr ? 'غير مسجل' : 'Not saved')}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-[#6B617A]">{isAr ? 'البريد الإلكتروني' : 'Email'}</dt>
+                      <dd dir="ltr" className="mt-1 font-mono text-xs text-[#1E142A] w-fit">
+                        {activeUser.email}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-[#6B617A]">{isAr ? 'لغة التواصل' : 'Preferred Language'}</dt>
+                      <dd className="mt-1 font-medium text-[#1E142A]">
+                        {activeUser.preferredLanguage === 'ar'
+                          ? isAr
+                            ? 'العربية'
+                            : 'Arabic'
+                          : isAr
+                            ? 'الإنجليزية'
+                            : 'English'}
+                      </dd>
+                    </div>
+                  </dl>
                 </div>
-              )}
-            </div>
 
-            <div className="rounded-xl border border-[#E3DBE9] bg-white p-5 flex items-start gap-3 text-xs text-[#5B5268]">
+                {/* 2. Visit History */}
+                <div className="rounded-xl border border-[#E3DBE9] bg-white p-5 sm:p-6">
+                  <h2 className="font-sans text-lg font-semibold text-[#1E142A] pb-3 border-b border-[#EFEAF5]">
+                    {isAr ? 'سجل الزيارات السابقة' : 'Visit History'}
+                  </h2>
+
+                  {patientVisitHistory.length === 0 ? (
+                    <p className="py-8 text-center text-sm text-[#6B617A]">
+                      {isAr
+                        ? 'لا توجد زيارات مكتملة أو سابقة في السجل بعد.'
+                        : 'No completed or past visits recorded yet.'}
+                    </p>
+                  ) : (
+                    <div className="mt-3 divide-y divide-[#EFEAF5]">
+                      {patientVisitHistory.map((apt) => {
+                        const srvName = apt.service
+                          ? isAr
+                            ? apt.service.nameAr || apt.service.nameEn
+                            : apt.service.nameEn
+                          : '';
+                        const docName = apt.doctor?.name
+                          ? localizePersonName(apt.doctor.name, lang)
+                          : '';
+                        return (
+                          <div
+                            key={apt.id}
+                            className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm"
+                          >
+                            <div>
+                              <div className="font-medium text-[#1E142A]">{srvName}</div>
+                              <div className="text-xs text-[#6B617A]">
+                                {docName} ·{' '}
+                                <span dir="ltr" className="font-mono">
+                                  {apt.localDate}
+                                </span>
+                              </div>
+                            </div>
+                            <span
+                              className={`inline-flex items-center rounded border px-2 py-0.5 text-[11px] font-medium w-fit ${STATUS_BADGE_CLASSES[apt.status]}`}
+                            >
+                              {getAppointmentStatusText(apt.status, lang)}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="rounded-xl border border-[#E3DBE9] bg-white p-4 sm:p-5 flex items-start gap-3 text-xs text-[#5B5268]">
               <Lock className="h-4 w-4 text-[#4C2A6A] shrink-0 mt-0.5" />
               <span>
                 {isAr
-                  ? 'الملاحظات الطبية والسجلات الإلكترونية متاحة حصراً للطبيب المعالج أثناء المراجعة السريرية.'
-                  : 'Clinical notes and internal Electronic Medical Records are accessible solely to your treating doctor during clinical review.'}
+                  ? 'الملاحظات السريرية الداخلية متاحة حصراً للطبيب المعالج أثناء الزيارة.'
+                  : 'Internal clinical notes remain restricted to your treating doctor during clinical review.'}
               </span>
             </div>
           </div>
@@ -2224,8 +2421,14 @@ export function ClinicPortal({
                   ) : (
                     <div className="divide-y divide-[#EFEAF5]">
                       {staffReminders.map((rem) => {
-                        const patientName = rem.appointment?.patient?.fullName ?? '';
-                        const contactPhone = rem.appointment?.contactPhone ?? null;
+                        const patientName =
+                          rem.appointment?.patient?.fullName ??
+                          rem.appointment?.patientName ??
+                          '';
+                        const contactPhone =
+                          rem.appointment?.contactPhone ??
+                          rem.appointment?.patient?.phone ??
+                          null;
                         const statusClass =
                           rem.status === 'SENT'
                             ? 'text-[#15803D] bg-[#DCFCE7] border-[#BBF7D0]'

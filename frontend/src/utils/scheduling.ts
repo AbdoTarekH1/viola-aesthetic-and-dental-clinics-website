@@ -3,6 +3,7 @@ import type {
   PatientSummary,
   PureScheduleAppointment,
   PureScheduleDoctor,
+  TreatmentService,
   UserRole,
 } from '../types/clinic';
 
@@ -216,4 +217,133 @@ export function sortAppointmentsChronologically(
     if (dateDiff !== 0) return dateDiff;
     return parseTimeToMinutes(a.localTime) - parseTimeToMinutes(b.localTime);
   });
+}
+
+const POPULAR_TREATMENT_SLUGS: string[] = [
+  'hollywood-smile',
+  'whitening',
+  'implants',
+  'clear-aligners',
+  'ortho-assessment',
+  'fractional-laser',
+  'skin-booster',
+  'botox',
+  'filler',
+  'check-up',
+];
+
+/**
+ * Picks a balanced, most-wanted subset of treatments spanning every available clinical sector
+ * for compact home-page display while preserving the full list for the Treatments page.
+ */
+export function selectFeaturedTreatments(
+  services: TreatmentService[],
+  maxCount = 6,
+): TreatmentService[] {
+  if (services.length <= maxCount) return services;
+
+  const rankScore = (slug: string): number => {
+    const idx = POPULAR_TREATMENT_SLUGS.indexOf(slug);
+    return idx === -1 ? 999 : idx;
+  };
+
+  const categoriesOrder: TreatmentService['category'][] = [
+    'DENTAL',
+    'ORTHODONTICS',
+    'AESTHETICS',
+  ];
+
+  const byCategory = new Map<TreatmentService['category'], TreatmentService[]>();
+  for (const cat of categoriesOrder) {
+    byCategory.set(cat, []);
+  }
+  for (const srv of services) {
+    const bucket = byCategory.get(srv.category) ?? [];
+    bucket.push(srv);
+    byCategory.set(srv.category, bucket);
+  }
+  for (const bucket of byCategory.values()) {
+    bucket.sort((a, b) => rankScore(a.slug) - rankScore(b.slug));
+  }
+
+  const picked: TreatmentService[] = [];
+  const pickedIds = new Set<string>();
+  let round = 0;
+
+  while (picked.length < maxCount) {
+    let addedInRound = false;
+    for (const cat of categoriesOrder) {
+      if (picked.length >= maxCount) break;
+      const bucket = byCategory.get(cat) ?? [];
+      const candidate = bucket[round];
+      if (candidate && !pickedIds.has(candidate.id)) {
+        picked.push(candidate);
+        pickedIds.add(candidate.id);
+        addedInRound = true;
+      }
+    }
+    if (!addedInRound) break;
+    round += 1;
+  }
+
+  if (picked.length < maxCount) {
+    for (const srv of services) {
+      if (picked.length >= maxCount) break;
+      if (!pickedIds.has(srv.id)) {
+        picked.push(srv);
+        pickedIds.add(srv.id);
+      }
+    }
+  }
+
+  return picked;
+}
+
+export interface WhatsAppBookingMessageInput {
+  clinicWhatsappPhone: string;
+  lang: 'en' | 'ar';
+  patientName: string;
+  patientPhone: string;
+  serviceName: string;
+  doctorName?: string;
+  date: string;
+  timeLabel?: string;
+  reference?: string;
+  reminderConsent?: boolean;
+}
+
+export function buildWhatsAppBookingUrl(input: WhatsAppBookingMessageInput): string {
+  const digits = input.clinicWhatsappPhone.replace(/[^\d]/g, '') || '201133829940';
+  const isAr = input.lang === 'ar';
+
+  const lines = isAr
+    ? [
+        'مرحباً عيادات فيولا، أود تأكيد حجز موعد:',
+        input.reference ? `الرقم المرجعي: ${input.reference}` : null,
+        `الاسم: ${input.patientName}`,
+        `رقم الهاتف: ${input.patientPhone}`,
+        `العلاج: ${input.serviceName}`,
+        input.doctorName ? `الطبيب: ${input.doctorName}` : null,
+        `التاريخ: ${input.date}`,
+        input.timeLabel ? `الوقت: ${input.timeLabel}` : null,
+        input.reminderConsent !== undefined
+          ? `تذكيرات واتساب: ${input.reminderConsent ? 'مفعلة' : 'غير مفعلة'}`
+          : null,
+      ]
+    : [
+        'Hello Viola Clinics, I would like to confirm a reservation:',
+        input.reference ? `Reference: ${input.reference}` : null,
+        `Patient Name: ${input.patientName}`,
+        `Phone: ${input.patientPhone}`,
+        `Treatment: ${input.serviceName}`,
+        input.doctorName ? `Specialist: ${input.doctorName}` : null,
+        `Date: ${input.date}`,
+        input.timeLabel ? `Time: ${input.timeLabel}` : null,
+        input.reminderConsent !== undefined
+          ? `WhatsApp Reminders: ${input.reminderConsent ? 'Yes' : 'No'}`
+          : null,
+      ];
+
+  const text = lines.filter(Boolean).join('\n');
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
