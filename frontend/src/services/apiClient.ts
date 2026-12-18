@@ -30,22 +30,50 @@ export interface ApiErrorPayload {
   };
 }
 
-function getConfiguredBaseUrl(): string {
+function isReservedPlaceholderHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return (
+    lower === 'base.invalid' ||
+    lower.endsWith('.invalid') ||
+    lower.endsWith('.test')
+  );
+}
+
+function getApiBaseUrl(): string {
   const raw =
     typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL
       ? String(import.meta.env.VITE_API_BASE_URL).trim()
       : '';
-  return /^https?:\/\//i.test(raw) ? raw.replace(/\/+$/, '') : '';
+  if (!raw) return '';
+  try {
+    const parsed = new URL(raw);
+    if (isReservedPlaceholderHost(parsed.hostname)) {
+      return '';
+    }
+    return raw.replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
 }
 
 export function buildApiUrl(path: string, overrideBaseUrl?: string): string {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  const base =
-    overrideBaseUrl !== undefined
-      ? /^https?:\/\//i.test(overrideBaseUrl.trim())
-        ? overrideBaseUrl.trim().replace(/\/+$/, '')
-        : ''
-      : getConfiguredBaseUrl();
+  let base = getApiBaseUrl();
+  if (overrideBaseUrl !== undefined) {
+    const trimmed = overrideBaseUrl.trim();
+    if (!trimmed) {
+      base = '';
+    } else {
+      try {
+        const parsed = new URL(trimmed);
+        base = isReservedPlaceholderHost(parsed.hostname)
+          ? ''
+          : trimmed.replace(/\/+$/, '');
+      } catch {
+        base = '';
+      }
+    }
+  }
   if (!base) {
     return `/api${normalizedPath}`;
   }
@@ -205,6 +233,7 @@ export const apiClient = {
     serviceId: string;
     startsAt: string;
     contactPhone: string;
+    patientName?: string;
     reminderConsent: boolean;
   }) =>
     apiRequest<{ appointment: AppointmentRecord }>('/appointments', {
@@ -216,6 +245,21 @@ export const apiClient = {
     apiRequest<{ count: number; appointments: AppointmentRecord[] }>(
       '/appointments/mine',
       { signal },
+    ),
+
+  getMyFollowUps: (signal?: AbortSignal) =>
+    apiRequest<{ followUps: import('../types/clinic').PatientFollowUpRecord[] }>(
+      '/follow-ups/mine',
+      { signal },
+    ),
+
+  updateFollowUpReminder: (id: string, reminderEnabled: boolean) =>
+    apiRequest<{ followUp: import('../types/clinic').PatientFollowUpRecord }>(
+      `/follow-ups/${encodeURIComponent(id)}/reminder`,
+      {
+        method: 'PATCH',
+        body: { reminderEnabled },
+      },
     ),
 
   cancelAppointment: (id: string, reason?: string) =>

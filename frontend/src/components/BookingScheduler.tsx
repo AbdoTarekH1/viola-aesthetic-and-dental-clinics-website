@@ -2,6 +2,7 @@ import {
   AlertCircle,
   Calendar,
   CheckCircle2,
+  ExternalLink,
   Loader2,
   MessageSquare,
   RefreshCw,
@@ -28,7 +29,12 @@ import type {
   TreatmentService,
   UserAccount,
 } from '../types/clinic';
-import { formatTimeDisplay, getDayOfWeekFromIsoDate, isValidClinicPhone } from '../utils/scheduling';
+import {
+  buildWhatsAppBookingUrl,
+  formatTimeDisplay,
+  getDayOfWeekFromIsoDate,
+  isValidClinicPhone,
+} from '../utils/scheduling';
 
 interface BookingSchedulerProps {
   services: TreatmentService[];
@@ -42,10 +48,41 @@ interface BookingSchedulerProps {
   selectedDoctorId: string;
   onSelectServiceId: (serviceId: string) => void;
   onSelectDoctorId: (doctorId: string) => void;
-  onAuthUser: (user: UserAccount) => void;
   onAppointmentCreated: (appointment: AppointmentRecord) => void;
   onAppointmentUpdated: (appointment: AppointmentRecord) => void;
   onOpenPortal: () => void;
+}
+
+interface OfflineCategoryChoice {
+  id: string;
+  en: string;
+  ar: string;
+}
+
+const DIRECT_WA_SERVICE_OPTIONS: OfflineCategoryChoice[] = [
+  { id: 'dental-consult', en: 'Check-up or Scaling & Polishing', ar: 'فحص الأسنان أو التنظيف والتلميع' },
+  { id: 'whitening', en: 'Whitening or Hollywood Smile & Veneers', ar: 'تبييض الأسنان أو هوليوود سمايل والفينير' },
+  { id: 'aligners', en: 'Orthodontic Assessment or Clear Aligners', ar: 'استشارة تقويم الأسنان أو التقويم الشفاف' },
+  { id: 'skin', en: 'Skin Assessment or Skin Booster', ar: 'تقييم البشرة أو السكين بوستر' },
+  { id: 'laser', en: 'Fractional Laser or Laser Hair Removal', ar: 'الليزر الفراكشنال أو إزالة الشعر بالليزر' },
+];
+
+const PREFERRED_TIME_WINDOWS = [
+  { id: 'afternoon', en: '2:30 PM – 6:00 PM', ar: '2:30 م – 6:00 م' },
+  { id: 'evening', en: '6:00 PM – 9:00 PM', ar: '6:00 م – 9:00 م' },
+  { id: 'late', en: '9:00 PM – 10:30 PM', ar: '9:00 م – 10:30 م' },
+];
+
+interface WhatsAppReservationSummary {
+  patientName: string;
+  patientPhone: string;
+  serviceName: string;
+  doctorName?: string;
+  date: string;
+  timeLabel: string;
+  reminderConsent: boolean;
+  whatsappUrl: string;
+  recordedBooking: AppointmentRecord | null;
 }
 
 export function BookingScheduler({
@@ -60,7 +97,6 @@ export function BookingScheduler({
   selectedDoctorId,
   onSelectServiceId,
   onSelectDoctorId,
-  onAuthUser,
   onAppointmentCreated,
   onAppointmentUpdated,
   onOpenPortal,
@@ -75,18 +111,19 @@ export function BookingScheduler({
   const [slotsError, setSlotsError] = useState<string>('');
   const [slotsRefreshTick, setSlotsRefreshTick] = useState<number>(0);
 
+  // Offline / direct inquiry selectors when server catalog is unavailable
+  const [offlineServiceId, setOfflineServiceId] = useState<string>(DIRECT_WA_SERVICE_OPTIONS[0].id);
+  const [offlineWindowId, setOfflineWindowId] = useState<string>(PREFERRED_TIME_WINDOWS[0].id);
+
+  // Phone-first patient details (no account / email / password required)
+  const [patientName, setPatientName] = useState<string>(activeUser?.fullName ?? '');
   const [phoneInput, setPhoneInput] = useState<string>(activeUser?.phone ?? '');
   const [whatsappConsent, setWhatsappConsent] = useState<boolean>(false);
   const [formError, setFormError] = useState<string>('');
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [togglingReminder, setTogglingReminder] = useState<boolean>(false);
-  const [confirmedBooking, setConfirmedBooking] = useState<AppointmentRecord | null>(null);
-
-  // Inline authentication when user is not signed in
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [reservationSummary, setReservationSummary] =
+    useState<WhatsAppReservationSummary | null>(null);
 
   const selectedService = useMemo(
     () => services.find((s) => s.id === selectedServiceId) ?? services[0] ?? null,
@@ -115,14 +152,17 @@ export function BookingScheduler({
   }, [activeDoctor, selectedDoctorId, onSelectDoctorId]);
 
   useEffect(() => {
+    if (activeUser?.fullName && !patientName.trim()) {
+      setPatientName(activeUser.fullName);
+    }
     if (activeUser?.phone && !phoneInput.trim()) {
       setPhoneInput(activeUser.phone);
     }
-  }, [activeUser, phoneInput]);
+  }, [activeUser, patientName, phoneInput]);
 
-  // Fetch live availability slots from OpenCode REST API
+  // Fetch live availability slots from REST API when catalog is online
   useEffect(() => {
-    if (!activeDoctor || !selectedService || !selectedDate) {
+    if (catalogOffline || !activeDoctor || !selectedService || !selectedDate) {
       setSlots([]);
       return;
     }
@@ -155,7 +195,7 @@ export function BookingScheduler({
       });
 
     return () => controller.abort();
-  }, [activeDoctor, selectedService, selectedDate, slotsRefreshTick]);
+  }, [catalogOffline, activeDoctor, selectedService, selectedDate, slotsRefreshTick]);
 
   const upcomingDays = useMemo(() => {
     const locale = lang === 'ar' ? 'ar-EG' : 'en-US';
@@ -194,9 +234,45 @@ export function BookingScheduler({
     [slots, selectedSlotStart],
   );
 
+  const offlineServiceOption = useMemo(
+    () =>
+      DIRECT_WA_SERVICE_OPTIONS.find((item) => item.id === offlineServiceId) ??
+      DIRECT_WA_SERVICE_OPTIONS[0],
+    [offlineServiceId],
+  );
+
+  const offlineWindowOption = useMemo(
+    () =>
+      PREFERRED_TIME_WINDOWS.find((item) => item.id === offlineWindowId) ??
+      PREFERRED_TIME_WINDOWS[0],
+    [offlineWindowId],
+  );
+
   const minDate = getCairoDateIso(0);
   const selectedServiceText = selectedService ? getServiceText(selectedService, lang) : null;
   const activeDoctorText = activeDoctor ? getDoctorText(activeDoctor, lang) : null;
+
+  const isDirectOfflineMode = catalogOffline || (!catalogLoading && services.length === 0);
+
+  const summaryServiceName = isDirectOfflineMode
+    ? isAr
+      ? offlineServiceOption.ar
+      : offlineServiceOption.en
+    : selectedServiceText?.name ?? (isAr ? 'استشارة علاجية' : 'Clinical Consultation');
+
+  const summaryDoctorName = isDirectOfflineMode
+    ? isAr
+      ? 'الطبيب المختص المتاح'
+      : 'Available Clinic Specialist'
+    : activeDoctorText?.name;
+
+  const summaryTimeLabel = isDirectOfflineMode
+    ? isAr
+      ? offlineWindowOption.ar
+      : offlineWindowOption.en
+    : selectedSlot
+      ? formatTimeDisplay(selectedSlot.label, lang)
+      : '';
 
   const refreshSlots = useCallback(() => {
     setSlotsRefreshTick((n) => n + 1);
@@ -206,34 +282,70 @@ export function BookingScheduler({
     onSelectServiceId(nextServiceId);
     setSelectedSlotStart('');
     setFormError('');
-    setConfirmedBooking(null);
+    setReservationSummary(null);
   };
 
   const handleDoctorChange = (nextDoctorId: string) => {
     onSelectDoctorId(nextDoctorId);
     setSelectedSlotStart('');
     setFormError('');
-    setConfirmedBooking(null);
+    setReservationSummary(null);
+  };
+
+  const buildSummaryObject = (
+    trimmedName: string,
+    trimmedPhone: string,
+    recordedBooking: AppointmentRecord | null,
+  ): WhatsAppReservationSummary => {
+    const resolvedDate = recordedBooking?.localDate ?? selectedSlot?.date ?? selectedDate;
+    const resolvedTime = recordedBooking
+      ? formatTimeDisplay(recordedBooking.localTime, lang)
+      : summaryTimeLabel;
+    const resolvedService = recordedBooking?.service
+      ? isAr
+        ? recordedBooking.service.nameAr || recordedBooking.service.nameEn
+        : recordedBooking.service.nameEn
+      : summaryServiceName;
+    const resolvedDoctor = recordedBooking?.doctor?.name
+      ? localizePersonName(recordedBooking.doctor.name, lang)
+      : summaryDoctorName;
+
+    const whatsappUrl = buildWhatsAppBookingUrl({
+      clinicWhatsappPhone: CLINIC_INFO.whatsappNumber,
+      lang,
+      patientName: trimmedName,
+      patientPhone: trimmedPhone,
+      serviceName: resolvedService,
+      doctorName: resolvedDoctor,
+      date: resolvedDate,
+      timeLabel: resolvedTime,
+      reference: recordedBooking?.reference,
+      reminderConsent: recordedBooking ? recordedBooking.reminderConsent : whatsappConsent,
+    });
+
+    return {
+      patientName: trimmedName,
+      patientPhone: trimmedPhone,
+      serviceName: resolvedService,
+      doctorName: resolvedDoctor,
+      date: resolvedDate,
+      timeLabel: resolvedTime,
+      reminderConsent: recordedBooking ? recordedBooking.reminderConsent : whatsappConsent,
+      whatsappUrl,
+      recordedBooking,
+    };
   };
 
   const handleBookingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
 
-    if (!selectedService || !activeDoctor) {
+    const trimmedName = (activeUser?.fullName || patientName).trim();
+    if (trimmedName.length < 2) {
       setFormError(
         isAr
-          ? 'يُرجى اختيار الخدمة والطبيب المختص أولاً.'
-          : 'Please wait for services and specialists to load before booking.',
-      );
-      return;
-    }
-
-    if (!selectedSlot) {
-      setFormError(
-        isAr
-          ? 'يُرجى اختيار موعد متاح قبل تأكيد الحجز.'
-          : 'Please select an available time slot before confirming.',
+          ? 'يرجى إدخال الاسم الكامل (حرفان على الأقل).'
+          : 'Please enter your full name (at least 2 characters).',
       );
       return;
     }
@@ -242,77 +354,64 @@ export function BookingScheduler({
     if (!trimmedPhone || !isValidClinicPhone(trimmedPhone)) {
       setFormError(
         isAr
-          ? 'أدخل رقم هاتف مصري صحيح (مثال: 01133829940 أو +201133829940).'
-          : 'Enter a valid Egyptian mobile number (e.g. 01133829940 or +201133829940).',
+          ? 'رقم الموبايل مطلوب. أدخل رقماً مصرياً صحيحاً (مثال: 01133829940 أو +201133829940).'
+          : 'Mobile phone is required. Enter a valid Egyptian mobile number (e.g. 01133829940 or +201133829940).',
       );
       return;
     }
 
-    if (!activeUser) {
-      if (!email.trim() || !email.includes('@')) {
-        setFormError(
-          isAr ? 'أدخل بريداً إلكترونياً صحيحاً.' : 'Please enter a valid email address.',
-        );
-        return;
-      }
-      if (authMode === 'register') {
-        if (fullName.trim().length < 2) {
-          setFormError(
-            isAr ? 'أدخل الاسم الكامل (حرفان على الأقل).' : 'Please enter your full name.',
-          );
-          return;
-        }
-        if (password.length < 8) {
-          setFormError(
-            isAr
-              ? 'يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.'
-              : 'Password must be at least 8 characters long.',
-          );
-          return;
-        }
-      } else if (!password) {
-        setFormError(isAr ? 'أدخل كلمة المرور.' : 'Please enter your password.');
-        return;
-      }
+    // Direct WhatsApp booking path when backend catalog is offline or slots aren't loaded from server
+    if (isDirectOfflineMode || !selectedService || !activeDoctor) {
+      setReservationSummary(buildSummaryObject(trimmedName, trimmedPhone, null));
+      return;
+    }
+
+    if (!selectedSlot) {
+      setFormError(
+        isAr
+          ? 'يرجى اختيار وقت متاح قبل إرسال الحجز.'
+          : 'Please select an available time slot before submitting.',
+      );
+      return;
     }
 
     setSubmitting(true);
     try {
-      let currentUser = activeUser;
-      if (!currentUser) {
-        const authRes =
-          authMode === 'register'
-            ? await apiClient.register({
-                fullName: fullName.trim(),
-                email: email.trim(),
-                password,
-                phone: trimmedPhone,
-                preferredLanguage: lang,
-              })
-            : await apiClient.login({
-                email: email.trim(),
-                password,
-              });
-        currentUser = authRes.user;
-        onAuthUser(currentUser);
-      }
-
       const bookingRes = await apiClient.createAppointment({
         doctorId: activeDoctor.id,
         serviceId: selectedService.id,
         startsAt: selectedSlot.start,
         contactPhone: trimmedPhone,
+        patientName: trimmedName,
         reminderConsent: whatsappConsent,
       });
 
-      setConfirmedBooking(bookingRes.appointment);
+      const recorded = bookingRes.appointment;
+      setReservationSummary(buildSummaryObject(trimmedName, trimmedPhone, recorded));
       setSelectedSlotStart('');
-      onAppointmentCreated(bookingRes.appointment);
+      onAppointmentCreated(recorded);
       refreshSlots();
     } catch (err) {
+      // Only block on real slot conflict; auth-less guest flow or offline route prepares WhatsApp reservation seamlessly
       if (err instanceof ApiError && err.code === 'SLOT_UNAVAILABLE') {
         refreshSlots();
+        const rawMsg = err.message || 'That slot is no longer available. Please choose another time.';
+        setFormError(translateServiceError(rawMsg, lang));
+        return;
       }
+
+      if (
+        err instanceof ApiError &&
+        (err.status === 401 ||
+          err.status === 403 ||
+          err.status === 404 ||
+          err.code === 'BACKEND_UNAVAILABLE' ||
+          err.code === 'NETWORK_ERROR')
+      ) {
+        setReservationSummary(buildSummaryObject(trimmedName, trimmedPhone, null));
+        return;
+      }
+
       const rawMsg =
         err instanceof Error ? err.message : 'Could not complete appointment booking.';
       setFormError(translateServiceError(rawMsg, lang));
@@ -322,16 +421,24 @@ export function BookingScheduler({
   };
 
   const handleToggleConfirmationReminder = async () => {
-    if (!confirmedBooking) return;
+    if (!reservationSummary?.recordedBooking) return;
+    const booking = reservationSummary.recordedBooking;
     setTogglingReminder(true);
     setFormError('');
     try {
-      const res = await apiClient.updateReminderConsent(confirmedBooking.id, {
-        reminderConsent: !confirmedBooking.reminderConsent,
-        contactPhone: confirmedBooking.contactPhone ?? phoneInput.trim(),
+      const res = await apiClient.updateReminderConsent(booking.id, {
+        reminderConsent: !booking.reminderConsent,
+        contactPhone: booking.contactPhone ?? phoneInput.trim(),
       });
-      setConfirmedBooking(res.appointment);
-      onAppointmentUpdated(res.appointment);
+      const updated = res.appointment;
+      onAppointmentUpdated(updated);
+      setReservationSummary(
+        buildSummaryObject(
+          reservationSummary.patientName,
+          reservationSummary.patientPhone,
+          updated,
+        ),
+      );
     } catch (err) {
       const rawMsg =
         err instanceof Error ? err.message : 'Could not update reminder preference.';
@@ -342,85 +449,154 @@ export function BookingScheduler({
   };
 
   return (
-    <section id="book" className="py-16 lg:py-20 border-b border-[#E8E2F0] bg-white">
-      <div className="mx-auto max-w-[1240px] px-6">
+    <section id="book" className="py-10 lg:py-16 border-b border-[#E8E2F0] bg-white">
+      <div className="mx-auto max-w-[1240px] px-4 sm:px-6">
         <div className="max-w-2xl">
-          <p className="text-sm font-medium text-[#5D3780]">
+          <p className="text-xs sm:text-sm font-medium text-[#5D3780]">
             {isAr
-              ? '03. المواعيد المتاحة مباشرة وحجز الزيارة'
-              : '03. Live Availability & Appointment Booking'}
+              ? '03. الحجز السريع عبر الهاتف وواتساب'
+              : '03. Fast Appointment Booking via Phone & WhatsApp'}
           </p>
           <h2
-            className="mt-2 font-display text-3xl lg:text-4xl font-semibold tracking-tight text-[#1E142A]"
+            className="mt-1.5 font-display text-2xl sm:text-3xl lg:text-4xl font-semibold tracking-tight text-[#1E142A]"
             style={{ textWrap: 'balance' }}
           >
-            {isAr ? 'احجز موعدك المؤكد في العيادة.' : 'Reserve a verified clinic slot.'}
-          </h2>
-          <p className="mt-3 text-base text-[#4D4559]">
             {isAr
-              ? 'تُحسب المواعيد المتاحة من الخادم وفق ساعات العيادة، وجدول الطبيب المختار، والحجوزات النشطة.'
-              : 'Available times are calculated live by the server from clinic hours, specialist shifts, and active bookings.'}
+              ? 'احجز موعدك برقم الموبايل وأرسل التفاصيل مباشرة على واتساب.'
+              : 'Reserve your clinic visit and send details on WhatsApp.'}
+          </h2>
+          <p className="mt-2 text-sm sm:text-base text-[#4D4559]">
+            {isAr
+              ? 'لا يلزم إنشاء حساب أو بريد إلكتروني للحجز — فقط الاسم ورقم الموبايل لتأكيد الزيارة وتذكيرات المواعيد.'
+              : 'No account or email required to book — simply enter your name and mobile number to send your reservation directly on WhatsApp.'}
           </p>
         </div>
 
-        <div className="mt-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left: Service, Doctor, Date & Dynamic Server Slot Picker */}
-          <div className="lg:col-span-7 rounded-xl border border-[#E6E0EE] bg-[#FCFBFE] p-6 lg:p-7 space-y-6">
+        <div className="mt-6 lg:mt-8 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start">
+          {/* Left: Treatment, Specialist, Date & Slot Selector */}
+          <div className="lg:col-span-7 rounded-xl border border-[#E6E0EE] bg-[#FCFBFE] p-4 sm:p-6 space-y-5">
             {catalogLoading ? (
-              <div className="py-12 flex items-center justify-center gap-3 text-sm text-[#5B5268]">
+              <div className="py-10 flex items-center justify-center gap-3 text-sm text-[#5B5268]">
                 <Loader2 className="h-4 w-4 animate-spin text-[#4C2A6A]" />
                 <span>
                   {isAr ? 'جاري تحميل الخدمات والأطباء...' : 'Loading treatments & specialists...'}
                 </span>
               </div>
-            ) : catalogOffline ? (
-              <div className="rounded-lg border border-[#E6E0EE] bg-white p-6 space-y-3 text-sm text-[#4D4559]">
-                <p className="font-semibold text-[#1E142A]">
-                  {isAr
-                    ? 'الحجز المباشر متوقف مؤقتاً لعدم الاتصال بالخادم'
-                    : 'Live slot scheduling requires an active clinic server connection'}
-                </p>
-                <p className="text-xs leading-relaxed text-[#5B5268]">
-                  {isAr
-                    ? 'تُحمّل المواعيد المتاحة تلقائياً عند الاتصال بخادم العيادة. يمكنك أيضاً التواصل مع العيادة عبر واتساب.'
-                    : 'Live availability slots load automatically once the server is reachable. You can also request a visit via clinic WhatsApp.'}
-                </p>
-                <div className="pt-1 flex flex-wrap items-center gap-3">
-                  <a
-                    href={CLINIC_INFO.whatsappUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 rounded-lg bg-[#4C2A6A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3B1F54] transition-colors"
-                  >
-                    <MessageSquare className="h-3.5 w-3.5" />
-                    {isAr ? 'تواصل عبر واتساب العيادة' : 'Book via Clinic WhatsApp'}
-                  </a>
-                  <span dir="ltr" className="text-xs font-mono text-[#5B5268] tabular-nums">
-                    {CLINIC_INFO.phoneDisplay}
-                  </span>
+            ) : isDirectOfflineMode ? (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label
+                      htmlFor="offline-service"
+                      className="block text-xs font-semibold text-[#3D3549] mb-1.5"
+                    >
+                      {isAr ? 'الخدمة المطلوبة' : 'Requested Treatment'}
+                    </label>
+                    <select
+                      id="offline-service"
+                      value={offlineServiceId}
+                      onChange={(e) => {
+                        setOfflineServiceId(e.target.value);
+                        setReservationSummary(null);
+                      }}
+                      className="w-full rounded-lg border border-[#D7CEE2] bg-white px-3.5 py-2.5 text-sm text-[#1E142A] focus:border-[#4C2A6A] focus:outline-none"
+                    >
+                      {DIRECT_WA_SERVICE_OPTIONS.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {isAr ? item.ar : item.en}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="offline-window"
+                      className="block text-xs font-semibold text-[#3D3549] mb-1.5"
+                    >
+                      {isAr ? 'الفترة الزمنية المفضلة' : 'Preferred Time Window'}
+                    </label>
+                    <select
+                      id="offline-window"
+                      value={offlineWindowId}
+                      onChange={(e) => {
+                        setOfflineWindowId(e.target.value);
+                        setReservationSummary(null);
+                      }}
+                      className="w-full rounded-lg border border-[#D7CEE2] bg-white px-3.5 py-2.5 text-sm text-[#1E142A] focus:border-[#4C2A6A] focus:outline-none"
+                    >
+                      {PREFERRED_TIME_WINDOWS.map((win) => (
+                        <option key={win.id} value={win.id}>
+                          {isAr ? win.ar : win.en}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <label
+                      htmlFor="booking-date-offline"
+                      className="text-xs font-semibold text-[#3D3549]"
+                    >
+                      {isAr ? 'التاريخ المفضل للزيارة' : 'Preferred Visit Date'}
+                    </label>
+                    <input
+                      id="booking-date-offline"
+                      type="date"
+                      dir="ltr"
+                      min={minDate}
+                      value={selectedDate}
+                      onChange={(e) => {
+                        setSelectedDate(e.target.value);
+                        setReservationSummary(null);
+                      }}
+                      className="rounded-lg border border-[#D7CEE2] bg-white px-3 py-1.5 text-xs font-mono tabular-nums text-[#1E142A] focus:border-[#4C2A6A] focus:outline-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5 sm:gap-2">
+                    {upcomingDays.map((day) => {
+                      const isSelected = selectedDate === day.iso;
+                      return (
+                        <button
+                          key={day.iso}
+                          type="button"
+                          onClick={() => {
+                            setSelectedDate(day.iso);
+                            setReservationSummary(null);
+                          }}
+                          className={`rounded-lg border px-2 py-2 text-start transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'border-[#4C2A6A] bg-[#4C2A6A] text-white'
+                              : 'border-[#E2DAE9] bg-white text-[#1E142A] hover:border-[#4C2A6A]/50'
+                          }`}
+                        >
+                          <div className="text-[11px] font-medium opacity-85">{day.dayLabel}</div>
+                          <div className="text-xs font-semibold tabular-nums mt-0.5">
+                            {day.dateLabel}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
-            ) : catalogError || services.length === 0 || doctors.length === 0 ? (
+            ) : catalogError ? (
               <div
                 role="alert"
-                className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-5 text-sm text-[#991B1B] flex items-start gap-2.5"
+                className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-4 text-sm text-[#991B1B] flex items-start gap-2.5"
               >
                 <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
-                <span>
-                  {catalogError
-                    ? translateServiceError(catalogError, lang)
-                    : isAr
-                      ? 'تعذر تحميل الخدمات أو الأطباء من الخادم.'
-                      : 'Services and specialist profiles must be loaded from the backend before booking.'}
-                </span>
+                <span>{translateServiceError(catalogError, lang)}</span>
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label
                       htmlFor="booking-service"
-                      className="block text-xs font-semibold text-[#3D3549] mb-2"
+                      className="block text-xs font-semibold text-[#3D3549] mb-1.5"
                     >
                       {isAr ? 'الخدمة العلاجية' : 'Treatment Service'}
                     </label>
@@ -444,7 +620,7 @@ export function BookingScheduler({
                   <div>
                     <label
                       htmlFor="booking-doctor"
-                      className="block text-xs font-semibold text-[#3D3549] mb-2"
+                      className="block text-xs font-semibold text-[#3D3549] mb-1.5"
                     >
                       {isAr ? 'الطبيب المختص' : 'Specialist'}
                     </label>
@@ -463,9 +639,9 @@ export function BookingScheduler({
                   </div>
                 </div>
 
-                {/* Upcoming 7-Day Quick Date Strip + Exact Date Picker */}
+                {/* 7-Day Date Strip */}
                 <div>
-                  <div className="flex flex-wrap items-center justify-between gap-3 mb-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                     <label
                       htmlFor="booking-date"
                       className="text-xs font-semibold text-[#3D3549]"
@@ -482,13 +658,13 @@ export function BookingScheduler({
                         setSelectedDate(e.target.value);
                         setSelectedSlotStart('');
                         setFormError('');
-                        setConfirmedBooking(null);
+                        setReservationSummary(null);
                       }}
                       className="rounded-lg border border-[#D7CEE2] bg-white px-3 py-1.5 text-xs font-mono tabular-nums text-[#1E142A] focus:border-[#4C2A6A] focus:outline-none"
                     />
                   </div>
 
-                  <div className="grid grid-cols-3 sm:grid-cols-7 gap-2">
+                  <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5 sm:gap-2">
                     {upcomingDays.map((day) => {
                       const isSelected = selectedDate === day.iso;
                       return (
@@ -499,9 +675,9 @@ export function BookingScheduler({
                             setSelectedDate(day.iso);
                             setSelectedSlotStart('');
                             setFormError('');
-                            setConfirmedBooking(null);
+                            setReservationSummary(null);
                           }}
-                          className={`rounded-lg border px-2.5 py-2.5 text-start transition-colors cursor-pointer ${
+                          className={`rounded-lg border px-2 py-2 text-start transition-colors cursor-pointer ${
                             isSelected
                               ? 'border-[#4C2A6A] bg-[#4C2A6A] text-white'
                               : day.isOff
@@ -514,7 +690,7 @@ export function BookingScheduler({
                             {day.dateLabel}
                           </div>
                           <div
-                            className={`text-[11px] tabular-nums mt-1 ${
+                            className={`text-[10px] tabular-nums mt-0.5 ${
                               isSelected ? 'text-[#EFE8F6]' : 'text-[#6B617A]'
                             }`}
                           >
@@ -536,9 +712,9 @@ export function BookingScheduler({
                   </div>
                 </div>
 
-                {/* Live Server Available Time Slots */}
+                {/* Live Server Time Slots */}
                 <div>
-                  <div className="flex items-center justify-between gap-2 mb-3">
+                  <div className="flex items-center justify-between gap-2 mb-2.5">
                     <span className="text-xs font-semibold text-[#3D3549]">
                       {isAr ? 'الأوقات المتاحة' : 'Available Time Slots'}
                     </span>
@@ -548,13 +724,13 @@ export function BookingScheduler({
                           ? 'جاري التحقق...'
                           : 'Checking...'
                         : isAr
-                          ? `${slots.length} موعد متاح`
-                          : `${slots.length} ${slots.length === 1 ? 'slot' : 'slots'} open`}
+                          ? `${slots.length} متاح`
+                          : `${slots.length} open`}
                     </span>
                   </div>
 
                   {slotsLoading ? (
-                    <div className="rounded-lg border border-[#E6E0EE] bg-white p-6 flex items-center justify-center gap-2.5 text-sm text-[#5B5268]">
+                    <div className="rounded-lg border border-[#E6E0EE] bg-white p-5 flex items-center justify-center gap-2.5 text-sm text-[#5B5268]">
                       <Loader2 className="h-4 w-4 animate-spin text-[#4C2A6A]" />
                       <span>
                         {isAr ? 'جاري جلب المواعيد المتاحة...' : 'Fetching live availability...'}
@@ -579,22 +755,20 @@ export function BookingScheduler({
                       </button>
                     </div>
                   ) : slots.length === 0 ? (
-                    <div className="rounded-lg border border-[#E6E0EE] bg-white p-5 text-sm text-[#5B5268]">
+                    <div className="rounded-lg border border-[#E6E0EE] bg-white p-4 text-xs sm:text-sm text-[#5B5268]">
                       {isAr ? (
                         <>
                           لا توجد مواعيد متاحة في{' '}
                           <span dir="ltr" className="font-mono tabular-nums inline-block">
                             {selectedDate}
                           </span>{' '}
-                          مع {activeDoctorText?.name}. اختر يوماً آخر أعلاه (
-                          {activeDoctorText?.scheduleLabel}).
+                          مع {activeDoctorText?.name}. اختر يوماً آخر أعلاه.
                         </>
                       ) : (
                         <>
                           No open slots on{' '}
                           <span className="font-mono tabular-nums">{selectedDate}</span> for{' '}
-                          {activeDoctorText?.name}. Select another open day above (
-                          {activeDoctorText?.scheduleLabel}).
+                          {activeDoctorText?.name}. Select another open day above.
                         </>
                       )}
                     </div>
@@ -602,7 +776,7 @@ export function BookingScheduler({
                     <div
                       role="radiogroup"
                       aria-label={isAr ? 'مواعيد الحجز المتاحة' : 'Available appointment time slots'}
-                      className="grid grid-cols-3 sm:grid-cols-4 gap-2.5"
+                      className="grid grid-cols-3 sm:grid-cols-4 gap-2"
                     >
                       {slots.map((slot) => {
                         const active = selectedSlotStart === slot.start;
@@ -615,9 +789,9 @@ export function BookingScheduler({
                             onClick={() => {
                               setSelectedSlotStart(slot.start);
                               setFormError('');
-                              setConfirmedBooking(null);
+                              setReservationSummary(null);
                             }}
-                            className={`rounded-lg border px-3 py-2.5 text-xs ${
+                            className={`rounded-lg border px-2.5 py-2 text-xs ${
                               isAr ? 'font-sans' : 'font-mono'
                             } font-medium tabular-nums transition-colors cursor-pointer whitespace-nowrap ${
                               active
@@ -636,72 +810,84 @@ export function BookingScheduler({
             )}
           </div>
 
-          {/* Right: Authenticated User / Login / Register & Submit */}
-          <div className="lg:col-span-5 rounded-xl border border-[#E6E0EE] bg-white p-6 lg:p-7">
-            {confirmedBooking ? (
-              <div data-testid="booking-confirmation" className="space-y-5">
+          {/* Right: Phone-First Visit Summary & Direct WhatsApp Submission */}
+          <div className="lg:col-span-5 rounded-xl border border-[#E6E0EE] bg-white p-4 sm:p-6">
+            {reservationSummary ? (
+              <div data-testid="booking-confirmation" className="space-y-4">
                 <div className="flex items-start gap-3">
                   <CheckCircle2 className="h-6 w-6 text-[#15803D] shrink-0 mt-0.5" />
                   <div>
                     <p className="text-xs font-medium text-[#15803D]">
-                      {isAr ? 'تم حفظ طلب الموعد بنجاح' : 'Appointment Request Recorded'}
+                      {reservationSummary.recordedBooking
+                        ? isAr
+                          ? 'تم حفظ الموعد وتجهيز رسالة واتساب'
+                          : 'Appointment Saved & WhatsApp Ready'
+                        : isAr
+                          ? 'تفاصيل الحجز جاهزة للإرسال'
+                          : 'Reservation Ready for WhatsApp'}
                     </p>
-                    <h3 className="text-xl font-semibold text-[#1E142A] mt-0.5">
-                      {isAr ? 'تم تأكيد تسجيل الحجز' : 'Booking Confirmed'}
+                    <h3 className="text-lg font-semibold text-[#1E142A] mt-0.5">
+                      {isAr ? 'ملخص تأكيد الحجز' : 'Reservation Summary'}
                     </h3>
                   </div>
                 </div>
 
-                <dl className="rounded-lg border border-[#E6E0EE] bg-[#FCFBFE] p-4 space-y-2.5 text-sm">
-                  <div className="flex justify-between gap-4">
-                    <dt className="text-[#6B617A]">{isAr ? 'الرقم المرجعي' : 'Reference'}</dt>
-                    <dd dir="ltr" className="font-mono font-semibold text-[#4C2A6A] tabular-nums">
-                      {confirmedBooking.reference}
-                    </dd>
-                  </div>
+                <dl className="rounded-lg border border-[#E6E0EE] bg-[#FCFBFE] p-3.5 space-y-2 text-xs sm:text-sm">
+                  {reservationSummary.recordedBooking && (
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-[#6B617A]">{isAr ? 'الرقم المرجعي' : 'Reference'}</dt>
+                      <dd dir="ltr" className="font-mono font-semibold text-[#4C2A6A] tabular-nums">
+                        {reservationSummary.recordedBooking.reference}
+                      </dd>
+                    </div>
+                  )}
                   <div className="flex justify-between gap-4">
                     <dt className="text-[#6B617A]">{isAr ? 'المريض' : 'Patient'}</dt>
-                    <dd className="font-medium text-[#1E142A]">
-                      {activeUser?.fullName ?? ''}
+                    <dd className="font-medium text-[#1E142A]">{reservationSummary.patientName}</dd>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-[#6B617A]">{isAr ? 'رقم الموبايل' : 'Mobile'}</dt>
+                    <dd dir="ltr" className="font-mono text-[#1E142A] tabular-nums">
+                      {reservationSummary.patientPhone}
                     </dd>
                   </div>
                   <div className="flex justify-between gap-4">
                     <dt className="text-[#6B617A]">{isAr ? 'العلاج' : 'Treatment'}</dt>
                     <dd className="font-medium text-[#1E142A] text-end">
-                      {confirmedBooking.service
-                        ? isAr
-                          ? confirmedBooking.service.nameAr
-                          : confirmedBooking.service.nameEn
-                        : selectedServiceText?.name ?? ''}
+                      {reservationSummary.serviceName}
                     </dd>
                   </div>
-                  <div className="flex justify-between gap-4">
-                    <dt className="text-[#6B617A]">{isAr ? 'الطبيب المختص' : 'Specialist'}</dt>
-                    <dd className="font-medium text-[#1E142A]">
-                      {confirmedBooking.doctor?.name
-                        ? localizePersonName(confirmedBooking.doctor.name, lang)
-                        : activeDoctorText?.name ?? ''}
-                    </dd>
-                  </div>
+                  {reservationSummary.doctorName && (
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-[#6B617A]">{isAr ? 'الطبيب المختص' : 'Specialist'}</dt>
+                      <dd className="font-medium text-[#1E142A]">
+                        {reservationSummary.doctorName}
+                      </dd>
+                    </div>
+                  )}
                   <div className="flex justify-between gap-4">
                     <dt className="text-[#6B617A]">{isAr ? 'التاريخ والوقت' : 'Date & Time'}</dt>
                     <dd className={`${isAr ? 'font-sans' : 'font-mono'} text-[#1E142A] tabular-nums`}>
                       <span dir="ltr" className="font-mono">
-                        {confirmedBooking.localDate}
+                        {reservationSummary.date}
                       </span>{' '}
-                      · {formatTimeDisplay(confirmedBooking.localTime, lang)}
+                      · {reservationSummary.timeLabel}
                     </dd>
                   </div>
+                  {reservationSummary.recordedBooking && (
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-[#6B617A]">{isAr ? 'الحالة' : 'Status'}</dt>
+                      <dd className="font-medium text-[#B45309]">
+                        {getAppointmentStatusText(reservationSummary.recordedBooking.status, lang)}
+                      </dd>
+                    </div>
+                  )}
                   <div className="flex justify-between gap-4">
-                    <dt className="text-[#6B617A]">{isAr ? 'حالة الحجز' : 'Booking Status'}</dt>
-                    <dd className="font-medium text-[#B45309]">
-                      {getAppointmentStatusText(confirmedBooking.status, lang)}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-4">
-                    <dt className="text-[#6B617A]">{isAr ? 'تفضيل التذكير' : 'Reminder Preference'}</dt>
+                    <dt className="text-[#6B617A]">
+                      {isAr ? 'تفضيل التذكير' : 'Reminder Preference'}
+                    </dt>
                     <dd className="font-medium text-[#1E142A]">
-                      {confirmedBooking.reminderConsent
+                      {reservationSummary.reminderConsent
                         ? isAr
                           ? 'مفعّل (قبل الموعد بـ 24 ساعة)'
                           : 'On (24h prior)'
@@ -722,216 +908,138 @@ export function BookingScheduler({
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    disabled={togglingReminder}
-                    onClick={handleToggleConfirmationReminder}
-                    className="rounded-lg border border-[#D7CEE2] px-3.5 py-2 text-xs font-medium text-[#28143A] hover:bg-[#F8F5FB] disabled:opacity-60 cursor-pointer"
-                  >
-                    {togglingReminder
-                      ? isAr
-                        ? 'جاري الحفظ...'
-                        : 'Saving...'
-                      : confirmedBooking.reminderConsent
+                <a
+                  href={reservationSummary.whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="send-whatsapp-booking"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#15803D] px-5 py-3 text-sm font-semibold text-white hover:bg-[#166534] transition-colors"
+                >
+                  <MessageSquare className="h-4 w-4 shrink-0" />
+                  <span>
+                    {isAr ? 'إرسال تفاصيل الحجز على واتساب' : 'Send Reservation Details on WhatsApp'}
+                  </span>
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                </a>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {reservationSummary.recordedBooking && (
+                    <button
+                      type="button"
+                      disabled={togglingReminder}
+                      onClick={handleToggleConfirmationReminder}
+                      className="rounded-lg border border-[#D7CEE2] px-3 py-2 text-xs font-medium text-[#28143A] hover:bg-[#F8F5FB] disabled:opacity-60 cursor-pointer"
+                    >
+                      {togglingReminder
                         ? isAr
-                          ? 'إيقاف التذكيرات'
-                          : 'Opt Out of Reminders'
-                        : isAr
-                          ? 'تفعيل تذكيرات الزيارة'
-                          : 'Enable Visit Reminders'}
-                  </button>
+                          ? 'جاري الحفظ...'
+                          : 'Saving...'
+                        : reservationSummary.reminderConsent
+                          ? isAr
+                            ? 'إيقاف التذكيرات'
+                            : 'Mute Reminders'
+                          : isAr
+                            ? 'تفعيل التذكيرات'
+                            : 'Enable Reminders'}
+                    </button>
+                  )}
 
                   <button
                     type="button"
-                    onClick={onOpenPortal}
-                    className="rounded-lg bg-[#4C2A6A] px-4 py-2 text-xs font-medium text-white hover:bg-[#3B1F54] cursor-pointer"
+                    onClick={() => setReservationSummary(null)}
+                    className="rounded-lg border border-[#D7CEE2] px-3 py-2 text-xs font-medium text-[#4D4559] hover:bg-[#F8F5FB] cursor-pointer"
                   >
-                    {isAr ? 'إدارة الحجز من البوابة' : 'Manage in Patient Portal'}
+                    {isAr ? 'حجز موعد آخر' : 'Book Another Visit'}
                   </button>
 
-                  <a
-                    href={CLINIC_INFO.whatsappUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="rounded-lg border border-[#D7CEE2] px-3.5 py-2 text-xs font-medium text-[#4C2A6A] hover:bg-[#F8F5FB]"
-                  >
-                    {isAr ? 'واتساب العيادة' : 'WhatsApp Clinic'} (
-                    <span dir="ltr">{CLINIC_INFO.whatsappNumber}</span>)
-                  </a>
+                  {activeUser && (
+                    <button
+                      type="button"
+                      onClick={onOpenPortal}
+                      className="rounded-lg bg-[#4C2A6A] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#3B1F54] cursor-pointer"
+                    >
+                      {isAr ? 'عرض في بوابة المريض' : 'Open Patient Portal'}
+                    </button>
+                  )}
                 </div>
               </div>
             ) : (
-              <form onSubmit={handleBookingSubmit} className="space-y-5" noValidate>
-                <div className="pb-4 border-b border-[#EFEAF5]">
+              <form onSubmit={handleBookingSubmit} className="space-y-4" noValidate>
+                <div className="pb-3.5 border-b border-[#EFEAF5]">
                   <div className="text-xs font-medium text-[#5D3780]">
                     {isAr ? 'ملخص الزيارة' : 'Visit Summary'}
                   </div>
-                  <div className="mt-1 text-lg font-semibold text-[#1E142A]">
-                    {selectedServiceText?.name ?? (isAr ? 'اختر خدمة' : 'Select a treatment')}
+                  <div className="mt-1 text-base sm:text-lg font-semibold text-[#1E142A]">
+                    {summaryServiceName}
                   </div>
-                  {selectedService && activeDoctorText && (
-                    <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-[#5B5268] tabular-nums">
-                      <span>{activeDoctorText.name}</span>
-                    </div>
-                  )}
-                  <div className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-[#4C2A6A] tabular-nums">
-                    <Calendar className="h-3.5 w-3.5" />
-                    {selectedSlot ? (
-                      <>
-                        <span dir="ltr" className="font-mono">
-                          {selectedSlot.date}
-                        </span>{' '}
-                        {isAr ? 'الساعة' : 'at'} {formatTimeDisplay(selectedSlot.label, lang)}
-                      </>
-                    ) : (
-                      <>
-                        <span dir="ltr" className="font-mono">
-                          {selectedDate}
-                        </span>{' '}
-                        · {isAr ? 'اختر وقتاً متاحاً من القائمة' : 'Select a time slot on the left'}
-                      </>
-                    )}
+                  <div className="mt-1 flex flex-wrap items-center gap-2.5 text-xs text-[#5B5268] tabular-nums">
+                    {summaryDoctorName && <span>{summaryDoctorName}</span>}
+                  </div>
+                  <div className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-[#4C2A6A] tabular-nums">
+                    <Calendar className="h-3.5 w-3.5 shrink-0" />
+                    <span dir="ltr" className="font-mono">
+                      {selectedSlot?.date ?? selectedDate}
+                    </span>{' '}
+                    <span>·</span>{' '}
+                    <span>
+                      {summaryTimeLabel ||
+                        (isAr ? 'اختر وقتاً من القائمة' : 'Select a time slot on the left')}
+                    </span>
                   </div>
                 </div>
 
-                {/* Cookie-Authenticated Account Section */}
+                {/* Signed-in user summary OR Guest Phone-First Fields (No Login/Email required) */}
                 {activeUser ? (
-                  <div className="rounded-lg border border-[#E6E0EE] bg-[#F8F5FB] px-4 py-3 flex items-center justify-between gap-3">
+                  <div className="rounded-lg border border-[#E6E0EE] bg-[#F8F5FB] px-3.5 py-2.5 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5 text-sm">
                       <UserCheck className="h-4 w-4 text-[#4C2A6A]" />
                       <div>
-                        <div className="font-medium text-[#1E142A]">{activeUser.fullName}</div>
-                        <div dir="ltr" className="text-xs text-[#6B617A] w-fit">
-                          {activeUser.email}
+                        <div className="font-medium text-[#1E142A]">
+                          {localizePersonName(activeUser.fullName, lang)}
+                        </div>
+                        <div className="text-[11px] text-[#6B617A]">
+                          {getRoleLabel(activeUser.role, lang)}
                         </div>
                       </div>
                     </div>
-                    <span className="text-xs font-medium text-[#4C2A6A]">
-                      {getRoleLabel(activeUser.role, lang)}
-                    </span>
                   </div>
                 ) : (
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#3D3549]">
-                        {isAr ? 'حساب المريض' : 'Patient Account'}
-                      </span>
-                      <div className="inline-flex rounded-lg bg-[#F3EEF8] p-0.5 text-xs">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAuthMode('login');
-                            setFormError('');
-                          }}
-                          className={`px-2.5 py-1 rounded-md font-medium cursor-pointer ${
-                            authMode === 'login'
-                              ? 'bg-white text-[#28143A] shadow-xs'
-                              : 'text-[#5B5268]'
-                          }`}
-                        >
-                          {isAr ? 'تسجيل الدخول' : 'Sign In'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAuthMode('register');
-                            setFormError('');
-                          }}
-                          className={`px-2.5 py-1 rounded-md font-medium cursor-pointer ${
-                            authMode === 'register'
-                              ? 'bg-white text-[#28143A] shadow-xs'
-                              : 'text-[#5B5268]'
-                          }`}
-                        >
-                          {isAr ? 'حساب جديد' : 'Register'}
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="space-y-3">
-                      {authMode === 'register' && (
-                        <div>
-                          <label
-                            htmlFor="booking-reg-name"
-                            className="block text-xs font-medium text-[#4D4559] mb-1"
-                          >
-                            {isAr ? 'الاسم الكامل' : 'Full Name'}
-                          </label>
-                          <input
-                            id="booking-reg-name"
-                            type="text"
-                            autoComplete="name"
-                            value={fullName}
-                            onChange={(e) => setFullName(e.target.value)}
-                            placeholder={isAr ? 'مثال: سلمى حسن' : 'e.g. Salma Hassan'}
-                            className="w-full rounded-lg border border-[#D7CEE2] px-3 py-2 text-sm text-[#1E142A] focus:border-[#4C2A6A] focus:outline-none"
-                          />
-                        </div>
-                      )}
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label
-                            htmlFor="booking-auth-email"
-                            className="block text-xs font-medium text-[#4D4559] mb-1"
-                          >
-                            {isAr ? 'البريد الإلكتروني' : 'Email Address'}
-                          </label>
-                          <input
-                            id="booking-auth-email"
-                            type="email"
-                            dir="ltr"
-                            autoComplete="email"
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            placeholder="patient@example.com"
-                            className="w-full rounded-lg border border-[#D7CEE2] px-3 py-2 text-sm text-[#1E142A] focus:border-[#4C2A6A] focus:outline-none"
-                          />
-                        </div>
-                        <div>
-                          <label
-                            htmlFor="booking-auth-password"
-                            className="block text-xs font-medium text-[#4D4559] mb-1"
-                          >
-                            {isAr ? 'كلمة المرور' : 'Password'}
-                          </label>
-                          <input
-                            id="booking-auth-password"
-                            type="password"
-                            dir="ltr"
-                            autoComplete={
-                              authMode === 'register' ? 'new-password' : 'current-password'
-                            }
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            placeholder={
-                              authMode === 'register'
-                                ? isAr
-                                  ? '8 أحرف على الأقل'
-                                  : 'Min 8 characters'
-                                : '••••••••'
-                            }
-                            className="w-full rounded-lg border border-[#D7CEE2] px-3 py-2 text-sm text-[#1E142A] focus:border-[#4C2A6A] focus:outline-none"
-                          />
-                        </div>
-                      </div>
-                    </div>
+                  <div>
+                    <label
+                      htmlFor="booking-patient-name"
+                      className="block text-xs font-semibold text-[#3D3549] mb-1.5"
+                    >
+                      {isAr ? 'الاسم الكامل *' : 'Full Name *'}
+                    </label>
+                    <input
+                      id="booking-patient-name"
+                      type="text"
+                      autoComplete="name"
+                      required
+                      value={patientName}
+                      onChange={(e) => {
+                        setPatientName(e.target.value);
+                        setFormError('');
+                      }}
+                      placeholder={isAr ? 'مثال: سلمى حسن' : 'e.g. Salma Hassan'}
+                      className="w-full rounded-lg border border-[#D7CEE2] bg-white px-3.5 py-2.5 text-sm text-[#1E142A] focus:border-[#4C2A6A] focus:outline-none focus:ring-2 focus:ring-[#4C2A6A]/15"
+                    />
                   </div>
                 )}
 
-                {/* Contact Phone */}
+                {/* Required Mobile Phone */}
                 <div>
                   <label
                     htmlFor="booking-phone"
                     className="block text-xs font-semibold text-[#3D3549] mb-1.5"
                   >
-                    {isAr ? 'رقم الهاتف للتواصل' : 'Contact Mobile Number'}
+                    {isAr ? 'رقم الموبايل (واتساب) *' : 'Mobile Phone Number (WhatsApp) *'}
                   </label>
                   <input
                     id="booking-phone"
                     type="tel"
                     dir="ltr"
+                    required
                     value={phoneInput}
                     onChange={(e) => {
                       setPhoneInput(e.target.value);
@@ -944,13 +1052,13 @@ export function BookingScheduler({
                   />
                   <p className="mt-1 text-[11px] text-[#6B617A]">
                     {isAr
-                      ? 'أدخل رقم موبايل مصري صحيح أو بصيغة دولية (+20) لتأكيد الزيارة والتذكيرات.'
-                      : 'Enter an Egyptian mobile number (e.g. 011…) or E.164 (+20…) for visit confirmation & reminders.'}
+                      ? 'رقم الموبايل مطلوب لإرسال تفاصيل الحجز وتذكيرات الزيارة.'
+                      : 'Mobile number is required to send booking details and visit reminders.'}
                   </p>
                 </div>
 
                 {/* Reminder Consent */}
-                <label className="flex items-start gap-3 rounded-lg border border-[#E6E0EE] bg-[#FCFBFE] p-3.5 cursor-pointer">
+                <label className="flex items-start gap-2.5 rounded-lg border border-[#E6E0EE] bg-[#FCFBFE] p-3 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={whatsappConsent}
@@ -964,7 +1072,7 @@ export function BookingScheduler({
                         ? 'أرغب في استلام تذكير بموعد الزيارة'
                         : 'I would like to receive an appointment reminder'}
                     </span>
-                    <p className="mt-0.5 text-[#6B617A]">
+                    <p className="mt-0.5 text-[11px] text-[#6B617A]">
                       {isAr
                         ? 'يُحفظ تفضيل التذكير مع حجزك. يُستخدم التاريخ والوقت والموقع فقط — دون أي بيانات طبية.'
                         : 'Your reminder preference is saved with your booking. Only the date, time, and location are used—never clinical notes.'}
@@ -984,27 +1092,43 @@ export function BookingScheduler({
 
                 <button
                   type="submit"
-                  disabled={submitting || catalogLoading || !selectedService || !activeDoctor}
+                  disabled={submitting || catalogLoading}
                   className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#4C2A6A] px-5 py-3 text-sm font-semibold text-white hover:bg-[#3B1F54] disabled:opacity-60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4C2A6A]"
                 >
                   {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {isAr
-                    ? submitting
-                      ? 'جاري تأكيد الحجز...'
-                      : 'تأكيد حجز الموعد'
-                    : submitting
-                      ? 'Submitting Booking...'
-                      : 'Confirm Appointment'}
-                </button>
-
-                <p className="flex items-center gap-1.5 text-[11px] text-[#6B617A]">
-                  <ShieldCheck className="h-3.5 w-3.5 text-[#4C2A6A] shrink-0" />
+                  <MessageSquare className="h-4 w-4 shrink-0" />
                   <span>
                     {isAr
-                      ? 'حدود الخصوصية: لا تجمع استمارة الحجز العامة أي تشخيصات أو ملاحظات طبية.'
-                      : 'Privacy boundary: public booking forms never collect diagnoses or clinical notes.'}
+                      ? submitting
+                        ? 'جاري تأكيد الحجز...'
+                        : 'تأكيد حجز الموعد'
+                      : submitting
+                        ? 'Submitting Booking...'
+                        : 'Confirm Appointment'}
                   </span>
-                </p>
+                </button>
+
+                <div className="pt-1 flex flex-col gap-1.5 text-[11px] text-[#6B617A]">
+                  <p className="flex items-center gap-1.5">
+                    <ShieldCheck className="h-3.5 w-3.5 text-[#4C2A6A] shrink-0" />
+                    <span>
+                      {isAr
+                        ? 'لا يلزم تسجيل الدخول للحجز.'
+                        : 'No account or login needed to reserve a visit.'}
+                    </span>
+                  </p>
+                  {!activeUser && (
+                    <button
+                      type="button"
+                      onClick={onOpenPortal}
+                      className="text-start font-medium text-[#4C2A6A] hover:underline cursor-pointer w-fit"
+                    >
+                      {isAr
+                        ? 'حساب المريض اختياري — افتح البوابة لعرض السجل وبيانات الحساب'
+                        : 'Patient account optional — open Portal for visit history & account details'}
+                    </button>
+                  )}
+                </div>
               </form>
             )}
           </div>
