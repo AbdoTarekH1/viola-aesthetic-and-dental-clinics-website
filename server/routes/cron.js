@@ -8,43 +8,62 @@ export const cronRouter = Router();
 /**
  * Reminder sweep. Vercel Cron calls this once a day on the Hobby plan; the
  * reception screen can call the same endpoint on demand during a demo.
- * Delivery is a dry run until WhatsApp Business Cloud credentials exist.
+ * * Delivery is intentionally dry-run only; WhatsApp Business Cloud sending
+ * has not yet been implemented.
  */
 export async function processDueReminders({ now = new Date(), limit = 50 } = {}) {
   const due = await prisma.reminder.findMany({
     where: { status: 'PENDING', scheduledFor: { lte: now } },
     orderBy: { scheduledFor: 'asc' },
     take: limit,
-    include: { appointment: { select: { id: true, status: true, reference: true, contactPhone: true } } },
+    include: {
+      appointment: {
+        select: {
+          id: true,
+          status: true,
+          startsAt: true,
+          reference: true,
+          contactPhone: true,
+        },
+      },
+    },
   });
 
-  let sent = 0;
+  let simulated = 0;
   let skipped = 0;
 
   for (const reminder of due) {
     const active = ['PENDING', 'CONFIRMED'].includes(reminder.appointment.status);
-    if (!active) {
-      await prisma.reminder.update({
-        where: { id: reminder.id },
-        data: { status: 'SKIPPED', error: 'Appointment is no longer active.' },
+    const appointmentHasPassed = reminder.appointment.startsAt <= now;
+
+    if (!active || appointmentHasPassed) {
+      const skippedReminder = await prisma.reminder.updateMany({
+        where: { id: reminder.id, status: 'PENDING' },
+        data: {
+          status: 'SKIPPED',
+          error: !active
+            ? 'Appointment is no longer active.'
+            : 'Appointment has already started or passed.',
+        },
       });
-      skipped += 1;
+
+      if (skippedReminder.count === 1) {
+        skipped += 1;
+      }
       continue;
     }
 
-    await prisma.reminder.update({
-      where: { id: reminder.id },
-      data: {
-        status: 'SENT',
-        sentAt: now,
-        channel: 'whatsapp-dry-run',
-        error: process.env.WHATSAPP_TOKEN ? null : 'Dry run: WhatsApp Cloud API credentials not configured.',
-      },
-    });
-    sent += 1;
+    // Dry run only: no WhatsApp message is sent and no reminder is marked SENT.
+    simulated += 1;
   }
 
-  return { considered: due.length, sent, skipped, mode: process.env.WHATSAPP_TOKEN ? 'live' : 'dry-run' };
+  return {
+    considered: due.length,
+    sent: 0,
+    simulated,
+    skipped,
+    mode: 'dry-run',
+  };
 }
 
 async function runSweep(req, res) {

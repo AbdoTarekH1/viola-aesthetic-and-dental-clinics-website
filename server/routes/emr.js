@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
-import { badRequest, forbidden, notFound, wrap } from '../lib/http.js';
+import { badRequest, conflict, forbidden, notFound, wrap } from '../lib/http.js';
 import { requireRole } from '../middleware/auth.js';
 
 export const emrRouter = Router();
@@ -70,16 +70,39 @@ emrRouter.post(
     const data = createEmrSchema.parse(req.body ?? {});
     const doctor = await getDoctorAndVerifyPatient(req.user.id, data.patientId);
 
-    // A record may only be attached to a visit this doctor had with this patient.
-    if (data.appointmentId) {
-      const appointment = await prisma.appointment.findFirst({
-        where: { id: data.appointmentId, doctorId: doctor.id, patientId: data.patientId },
-        select: { id: true },
-      });
-      if (!appointment) throw badRequest('That appointment does not belong to this patient.');
-    }
-
     const record = await prisma.$transaction(async (tx) => {
+      if (data.appointmentId) {
+        const appointment = await tx.appointment.findFirst({
+          where: {
+            id: data.appointmentId,
+            doctorId: doctor.id,
+            patientId: data.patientId,
+          },
+          select: {
+            id: true,
+            status: true,
+          },
+        });
+
+        if (!appointment) {
+          throw badRequest('That appointment does not belong to this patient.');
+        }
+
+        if (['CANCELLED', 'NO_SHOW'].includes(appointment.status)) {
+          throw conflict(
+            'A clinical record cannot be attached to a cancelled or no-show appointment.',
+            'APPOINTMENT_INACTIVE',
+          );
+        }
+
+        if (appointment.status !== 'COMPLETED') {
+          throw conflict(
+            'The appointment must be completed before creating its clinical record.',
+            'APPOINTMENT_NOT_COMPLETED',
+          );
+        }
+      }
+
       const created = await tx.clinicalRecord.create({
         data: {
           patientId: data.patientId,
@@ -91,13 +114,6 @@ emrRouter.post(
           aftercare: data.aftercare ?? null,
         },
       });
-
-      if (data.appointmentId) {
-        await tx.appointment.updateMany({
-          where: { id: data.appointmentId, doctorId: doctor.id, patientId: data.patientId },
-          data: { status: 'COMPLETED' },
-        });
-      }
 
       await tx.auditLog.create({
         data: {
