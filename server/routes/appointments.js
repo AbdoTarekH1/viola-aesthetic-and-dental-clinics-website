@@ -230,6 +230,18 @@ const statusSchema = z.object({
   status: z.enum(['CONFIRMED', 'COMPLETED', 'CANCELLED', 'NO_SHOW']),
 });
 
+const ALLOWED_STATUS_TRANSITIONS = {
+  PENDING: ['CONFIRMED', 'CANCELLED'],
+  CONFIRMED: ['COMPLETED', 'CANCELLED', 'NO_SHOW'],
+  COMPLETED: [],
+  CANCELLED: [],
+  NO_SHOW: [],
+};
+
+function canTransitionAppointmentStatus(currentStatus, nextStatus) {
+  return ALLOWED_STATUS_TRANSITIONS[currentStatus]?.includes(nextStatus) ?? false;
+}
+
 appointmentsRouter.patch(
   '/:id/status',
   requireRole('DOCTOR', 'RECEPTION', 'ADMIN'),
@@ -246,16 +258,51 @@ appointmentsRouter.patch(
       }
     }
 
+    if (!canTransitionAppointmentStatus(appointment.status, status)) {
+      throw conflict(
+        `Cannot change appointment status from ${appointment.status} to ${status}.`,
+        'INVALID_STATUS_TRANSITION',
+      );
+    }
     const updated = await prisma.$transaction(async (tx) => {
-      const result = await tx.appointment.update({
-        where: { id: appointment.id },
+      const changed = await tx.appointment.updateMany({
+        where: {
+          id: appointment.id,
+          status: appointment.status,
+        },
         data: { status },
+      });
+
+      if (changed.count !== 1) {
+        throw conflict(
+          'The appointment status changed. Please refresh and try again.',
+          'APPOINTMENT_STATUS_CHANGED',
+        );
+      }
+
+      const result = await tx.appointment.findUnique({
+        where: { id: appointment.id },
         include: {
           patient: { select: { id: true, fullName: true, phone: true } },
           doctor: { include: { user: { select: { fullName: true } } } },
           service: true,
         },
       });
+
+      if (!result) throw notFound('Appointment not found.');
+
+      if (!ACTIVE_STATUSES.includes(status)) {
+        await tx.reminder.updateMany({
+          where: {
+            appointmentId: result.id,
+            status: 'PENDING',
+          },
+          data: {
+            status: 'SKIPPED',
+            error: `Appointment status changed to ${status}.`,
+          },
+        });
+      }
 
       await tx.auditLog.create({
         data: {
@@ -287,6 +334,12 @@ appointmentsRouter.patch(
 
     const appointment = await prisma.appointment.findUnique({ where: { id: req.params.id } });
     if (!appointment) throw notFound('Appointment not found.');
+    if (!ACTIVE_STATUSES.includes(appointment.status)) {
+      throw conflict(
+        'Only pending or confirmed appointments can be rescheduled.',
+        'NOT_RESCHEDULABLE',
+      );
+    }
 
     const availability = await availabilityFor({
       doctorId: appointment.doctorId,
@@ -299,9 +352,27 @@ appointmentsRouter.patch(
     if (!slot) throw conflict('That slot is no longer available.', 'SLOT_UNAVAILABLE');
 
     const updated = await prisma.$transaction(async (tx) => {
-      const result = await tx.appointment.update({
+      const changed = await tx.appointment.updateMany({
+        where: {
+          id: appointment.id,
+          status: { in: ACTIVE_STATUSES },
+        },
+        data: {
+          startsAt,
+          endsAt: new Date(slot.end),
+          status: 'CONFIRMED',
+        },
+      });
+
+      if (changed.count !== 1) {
+        throw conflict(
+          'The appointment is no longer active and cannot be rescheduled.',
+          'NOT_RESCHEDULABLE',
+        );
+      }
+
+      const result = await tx.appointment.findUnique({
         where: { id: appointment.id },
-        data: { startsAt, endsAt: new Date(slot.end), status: 'CONFIRMED' },
         include: {
           patient: { select: { id: true, fullName: true, phone: true } },
           doctor: { include: { user: { select: { fullName: true } } } },
@@ -309,9 +380,16 @@ appointmentsRouter.patch(
         },
       });
 
+      if (!result) throw notFound('Appointment not found.');
+
       await tx.reminder.updateMany({
-        where: { appointmentId: result.id, status: 'PENDING' },
-        data: { scheduledFor: new Date(startsAt.getTime() - REMINDER_LEAD_MS) },
+        where: {
+          appointmentId: result.id,
+          status: 'PENDING',
+        },
+        data: {
+          scheduledFor: new Date(startsAt.getTime() - REMINDER_LEAD_MS),
+        },
       });
 
       await tx.auditLog.create({
@@ -375,27 +453,43 @@ appointmentsRouter.patch(
   }),
 );
 
+
+const reminderUpdateSchema = z.object({
+  reminderConsent: z.boolean().default(false),
+  contactPhone: z.string().trim().max(30).nullable().optional(),
+});
+
 appointmentsRouter.patch(
   '/:id/reminder',
   requireAuth,
   wrap(async (req, res) => {
-    const consent = Boolean(req.body?.reminderConsent);
-    const phoneInput = typeof req.body?.contactPhone === 'string' ? req.body.contactPhone : null;
+    const { reminderConsent: consent, contactPhone: phoneInput } =
+      reminderUpdateSchema.parse(req.body ?? {});
 
-    const appointment = await prisma.appointment.findUnique({ where: { id: req.params.id } });
+    const appointment = await prisma.appointment.findUnique({
+      where: { id: req.params.id },
+    });
+
     if (!appointment) throw notFound('Appointment not found.');
     if (appointment.patientId !== req.user.id) throw forbidden();
+
     if (!ACTIVE_STATUSES.includes(appointment.status)) {
       throw conflict('This appointment is no longer active.', 'APPOINTMENT_INACTIVE');
     }
 
     const phone = phoneInput ? normalizePhone(phoneInput) : appointment.contactPhone;
-    if (consent && !phone) throw badRequest('A valid phone number is required for WhatsApp reminders.');
+
+    if (consent && !phone) {
+      throw badRequest('A valid phone number is required for WhatsApp reminders.');
+    }
 
     const updated = await prisma.$transaction(async (tx) => {
       const result = await tx.appointment.update({
         where: { id: appointment.id },
-        data: { reminderConsent: consent, contactPhone: phone },
+        data: {
+          reminderConsent: consent,
+          contactPhone: phone,
+        },
         include: {
           doctor: { include: { user: { select: { fullName: true } } } },
           service: true,
@@ -404,21 +498,30 @@ appointmentsRouter.patch(
 
       if (consent) {
         const pending = await tx.reminder.findFirst({
-          where: { appointmentId: appointment.id, status: 'PENDING' },
+          where: {
+            appointmentId: appointment.id,
+            status: 'PENDING',
+          },
         });
+
         if (!pending) {
           await tx.reminder.create({
             data: {
               appointmentId: appointment.id,
               channel: 'whatsapp',
-              scheduledFor: new Date(appointment.startsAt.getTime() - REMINDER_LEAD_MS),
+              scheduledFor: new Date(
+                appointment.startsAt.getTime() - REMINDER_LEAD_MS,
+              ),
               status: 'PENDING',
             },
           });
         }
       } else {
         await tx.reminder.updateMany({
-          where: { appointmentId: appointment.id, status: 'PENDING' },
+          where: {
+            appointmentId: appointment.id,
+            status: 'PENDING',
+          },
           data: { status: 'SKIPPED' },
         });
       }
